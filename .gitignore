@@ -58,3 +58,7 @@ Produits ETP BNP/
 # Local datasets (review before publishing)
 data/
 archive/
+
+# Old simulation backups
+*.pre_*_backup
+*.bak
