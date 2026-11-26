@@ -1,6 +1,9 @@
 import math
 
 from src.Risk.Portfolio_Risk import PortfolioRiskTracker
+from src.Risk.Hedging_Strategy import hedge_by_threshold
+from src.Risk.Optimal_Hedging import optimal_hedge
+from src.Risk.Optimal_Hedging_Fixed_Cost import optimal_hedge_fixed_cost
 
 
 def unit_price(position, spot):
@@ -90,7 +93,9 @@ class PortfolioPnL:
         tracker_positions[0]["qty"] = position["qty"]
 
         snapshot = self.tracker.update(spot)
-        hedge_trade = snapshot["hedge_trade"]
+        hedge_trade = self._decide_hedge(
+            snapshot["hedge_trade"], spot
+        )
         hedge_cost = self._hedge(hedge_trade, spot)
 
         result = self._record(spot)
@@ -105,7 +110,7 @@ class PortfolioPnL:
 
         return result
 
-    def __init__(self, positions, initial_spot, hedge_cost_bps=0.0):
+    def __init__(self, positions, initial_spot, hedge_cost_bps=0.0, hedge_threshold=0.0, hedge_policy='threshold', hedge_volatility=0.25, hedge_risk_aversion=1.0, hedge_dt=1 / 252, hedge_fixed_cost=0.0):
         self.positions = [dict(p) for p in positions]
 
         if not math.isfinite(hedge_cost_bps) or hedge_cost_bps < 0:
@@ -125,6 +130,41 @@ class PortfolioPnL:
 
         self.hedge_cost_bps = hedge_cost_bps
 
+        if not math.isfinite(hedge_threshold) or hedge_threshold < 0:
+            raise ValueError("Invalid hedge threshold")
+
+        self.hedge_threshold = hedge_threshold
+
+        if hedge_policy not in ("threshold", "optimal", "optimal_fixed"):
+            raise ValueError("Invalid hedge policy")
+
+        if (
+            not math.isfinite(hedge_volatility)
+            or hedge_volatility <= 0
+        ):
+            raise ValueError("Invalid hedge volatility")
+
+        if (
+            not math.isfinite(hedge_risk_aversion)
+            or hedge_risk_aversion <= 0
+        ):
+            raise ValueError("Invalid risk aversion")
+
+        if not math.isfinite(hedge_dt) or hedge_dt <= 0:
+            raise ValueError("Invalid hedge time step")
+
+        if (
+            not math.isfinite(hedge_fixed_cost)
+            or hedge_fixed_cost < 0
+        ):
+            raise ValueError("Invalid fixed hedge cost")
+
+        self.hedge_fixed_cost = hedge_fixed_cost
+        self.hedge_policy = hedge_policy
+        self.hedge_volatility = hedge_volatility
+        self.hedge_risk_aversion = hedge_risk_aversion
+        self.hedge_dt = hedge_dt
+
         # Initial ETP positions are booked at model fair value.
         self.etp_cash = -sum(
             p["qty"] * unit_price(p, initial_spot)
@@ -143,8 +183,44 @@ class PortfolioPnL:
         self.client_trades = []
         self.cumulative_spread_pnl = 0.0
 
+    def _decide_hedge(self, requested_trade, spot):
+        """Select the hedge without modifying portfolio state."""
+        net_delta = -requested_trade
+
+        if self.hedge_policy == "threshold":
+            return hedge_by_threshold(
+                net_delta, self.hedge_threshold
+            )
+
+        optimizer = (
+            optimal_hedge_fixed_cost
+            if self.hedge_policy == "optimal_fixed"
+            else optimal_hedge
+        )
+
+        parameters = {}
+        if self.hedge_policy == "optimal_fixed":
+            parameters["fixed_cost"] = self.hedge_fixed_cost
+
+        result = optimizer(
+            net_delta=net_delta,
+            spot=spot,
+            volatility=self.hedge_volatility,
+            transaction_cost_bps=self.hedge_cost_bps,
+            risk_aversion=self.hedge_risk_aversion,
+            dt=self.hedge_dt,
+            **parameters,
+        )
+        return result["hedge_trade"]
+
     def _hedge(self, shares, spot):
-        cost = abs(shares) * spot * self.hedge_cost_bps / 10000
+        proportional_cost = (
+            abs(shares) * spot * self.hedge_cost_bps / 10000
+        )
+        fixed_cost = (
+            self.hedge_fixed_cost if abs(shares) > 1e-12 else 0.0
+        )
+        cost = proportional_cost + fixed_cost
         self.hedge_cash -= shares * spot + cost
         self.tracker.execute_hedge(shares)
         return cost
@@ -193,7 +269,9 @@ class PortfolioPnL:
             self.pending_valuations.pop(product_id, None)
             self.realized_settlements.add(product_id)
 
-        trade = snapshot["hedge_trade"]
+        trade = self._decide_hedge(
+            snapshot["hedge_trade"], spot
+        )
         hedge_cost = self._hedge(trade, spot)
 
         result = self._record(spot)
