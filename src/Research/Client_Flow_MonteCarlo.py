@@ -85,6 +85,8 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     hedge_drag=0.
     market_pnl=0.
     funding_pnl=0.
+    spot_pnl=0.
+    theta_pnl=0.
     rows=[]
     for i,req in enumerate(flow,1):
         if (not isfinite(req.spot) or req.spot<=0 or
@@ -97,10 +99,14 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             move=advance(desk,req.spot,elapsed_years,borrow_rate,lend_rate)
             funding_pnl+=move["interest"]
             market_pnl+=move["mark_pnl"]
+            spot_pnl+=move["spot_pnl"]
+            theta_pnl+=move["theta_pnl"]
         else:
             desk.mark_market(req.spot)
             marked=desk.snapshot()
-            market_pnl+=marked["pnl"]-prior["pnl"]
+            change=marked["pnl"]-prior["pnl"]
+            market_pnl+=change
+            spot_pnl+=change
         quote=quote_for(desk,policy,half_spread,inventory_skew,delta_skew)
         price=quote["ask"] if req.side=="BUY" else quote["bid"]
         acceptable=(price<=quote["fair"]+req.willingness
@@ -142,12 +148,15 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                      "side":req.side,"bid":quote["bid"],"ask":quote["ask"],
                      "pnl":final["pnl"],"risk":final["risk"]})
     final=desk.snapshot()
-    if abs(final["pnl"]-(market_pnl+funding_pnl+client_edge-hedge_drag))>1e-7:
+    if (abs(market_pnl-spot_pnl-theta_pnl)>1e-7 or
+        abs(final["pnl"]-(spot_pnl+theta_pnl+funding_pnl+
+                          client_edge-hedge_drag))>1e-7):
         raise ArithmeticError("P&L attribution mismatch")
     return {"policy":policy,"pnl":final["pnl"],"accepted":accepted,
             "price_declines":declined_price,"risk_declines":declined_risk,
             "hedges":hedges,"client_edge":client_edge,"market_pnl":market_pnl,
             "hedge_drag":hedge_drag,"funding_pnl":funding_pnl,
+            "spot_pnl":spot_pnl,"theta_pnl":theta_pnl,
             "final":final,"rows":tuple(rows)}
 
 
