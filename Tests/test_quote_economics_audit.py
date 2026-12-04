@@ -35,8 +35,8 @@ def test_buy_price_monotonic():
 
 
 def test_sell_price_monotonic():
-    assert reservation_accepts("SELL",1,0.98,1.02,0.025) is False
-    assert reservation_accepts("SELL",1,0.98,1.02,0.015)
+    assert not reservation_accepts("SELL",1,0.98,1.02,0.015)
+    assert reservation_accepts("SELL",1,0.98,1.02,0.025)
 
 
 def test_invalid_side():
