@@ -12,6 +12,7 @@ from src.Desk.Trading_Desk import theoretical_price
 from src.Desk.Constrained_Hedge_Optimizer import optimize
 from src.Desk.Risk_Gated_Session import client_quote
 from src.Desk.Time_Funding_Session import advance
+from src.Desk.Partial_Client_Execution import execute_partial
 
 
 @dataclass(frozen=True)
@@ -58,12 +59,14 @@ def quote_for(desk,policy,half_spread=.02,skew=.000002,
 def simulate(flow,policy="fixed",limits=(25.,2.,40.),
              half_spread=.02,inventory_skew=.000002,delta_skew=.000005,
              hedge_half_spread=.02,hedge_depth=5000,
-             elapsed_years=0.0,borrow_rate=.06,lend_rate=.02):
+             elapsed_years=0.0,borrow_rate=.06,lend_rate=.02,
+             partial_fills=False,client_lot_size=250,
+             max_client_inventory=None):
     """Reservation-price acceptance; no forced fills or risk-limit breaches.
 
     A BUY executes when ask <= fair+willingness; SELL when bid >=
     fair-willingness. Pretrade risk gate searches executable hedge before fill.
-    No partial client fills. Mark-to-market and transaction edge reconciled.
+    Optional atomic partial fills (off by default); exact P&L reconciliation.
     """
     if not flow:
         raise ValueError("Empty flow")
@@ -76,8 +79,22 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     if any(inst.kind!="stock" and inst.maturity<=elapsed_years*len(flow)
            for inst in initial.instruments.values()):
         raise ValueError("Simulation horizon reaches option expiry")
+    if not isinstance(partial_fills,bool):
+        raise ValueError('Invalid partial flag')
+    if (isinstance(client_lot_size,bool) or not isinstance(client_lot_size,int)
+        or client_lot_size<=0):
+        raise ValueError('Invalid lot size')
+    if max_client_inventory is not None and (
+        isinstance(max_client_inventory,bool) or
+        not isinstance(max_client_inventory,int) or max_client_inventory<0):
+        raise ValueError('Invalid inventory cap')
     desk=make_desk()
+    if max_client_inventory is not None:
+        desk.max_client_inventory=max_client_inventory
     accepted=0
+    partial_count=0
+    filled_quantity=0
+    requested_quantity=0
     declined_price=0
     declined_risk=0
     hedges=0
@@ -94,6 +111,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             isinstance(req.quantity,bool) or not isinstance(req.quantity,int)
             or req.quantity<=0 or not isfinite(req.willingness)):
             raise ValueError("Invalid request")
+        requested_quantity+=req.quantity
         prior=desk.snapshot()
         if elapsed_years:
             move=advance(desk,req.spot,elapsed_years,borrow_rate,lend_rate)
@@ -113,8 +131,28 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                     if req.side=="BUY"
                     else price>=quote["fair"]-req.willingness)
         status="PRICE"
+        event_filled=0
         if not acceptable:
             declined_price+=1
+        elif partial_fills:
+            before=desk.snapshot()
+            execution=execute_partial(desk,req.side,req.quantity,price,
+                limits=limits,hedge_depth=hedge_depth,
+                lot_size=client_lot_size,hedge_half_spread=hedge_half_spread)
+            event_filled=execution["filled"]
+            if event_filled==0:
+                declined_risk+=1
+                status="RISK"
+            else:
+                accepted+=1
+                partial_count+=int(event_filled<req.quantity)
+                filled_quantity+=event_filled
+                status=execution["status"]
+                signed_qty=-event_filled if req.side=="BUY" else event_filled
+                edge=-signed_qty*(price-quote["fair"])
+                client_edge+=edge
+                hedge_drag+=edge-execution["pnl_change"]
+                hedges+=int(desk.snapshot()["fills"]-before["fills"]>1)
         else:
             from copy import deepcopy
             trial=deepcopy(desk)
@@ -140,19 +178,29 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                     hedge_drag+=client_snapshot["pnl"]-trial.snapshot()["pnl"]
                     desk=trial
                     accepted+=1
+                    event_filled=req.quantity
+                    filled_quantity+=event_filled
                     status="FILLED"
         final=desk.snapshot()
         if abs(final["pnl"]-(final["cash"]+final["mtm"]))>1e-7:
             raise ArithmeticError("Cash/MTM mismatch")
         rows.append({"event":i,"status":status,"spot":req.spot,
-                     "side":req.side,"bid":quote["bid"],"ask":quote["ask"],
+                     "side":req.side,"requested":req.quantity,
+                     "filled":event_filled,"unfilled":req.quantity-event_filled,
+                     "bid":quote["bid"],"ask":quote["ask"],
                      "pnl":final["pnl"],"risk":final["risk"]})
     final=desk.snapshot()
+    if (filled_quantity!=sum(row["filled"] for row in rows) or
+        requested_quantity!=sum(row["requested"] for row in rows) or
+        accepted!=sum(row["filled"]>0 for row in rows)):
+        raise ArithmeticError("Client fill reconciliation mismatch")
     if (abs(market_pnl-spot_pnl-theta_pnl)>1e-7 or
         abs(final["pnl"]-(spot_pnl+theta_pnl+funding_pnl+
                           client_edge-hedge_drag))>1e-7):
         raise ArithmeticError("P&L attribution mismatch")
     return {"policy":policy,"pnl":final["pnl"],"accepted":accepted,
+            "partial_count":partial_count,"filled_quantity":filled_quantity,
+            "requested_quantity":requested_quantity,
             "price_declines":declined_price,"risk_declines":declined_risk,
             "hedges":hedges,"client_edge":client_edge,"market_pnl":market_pnl,
             "hedge_drag":hedge_drag,"funding_pnl":funding_pnl,
