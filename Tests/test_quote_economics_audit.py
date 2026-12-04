@@ -14,7 +14,7 @@ def test_short_inventory_bid_attracts_sells():
     base=quote_for(desk,"inventory")
     desk.positions[desk.client]=-1000
     shifted=quote_for(desk,"inventory")
-    w=base["fair"]-base["bid"]+0.001
+    w=base["fair"]-base["bid"]-0.001
     assert not reservation_accepts("SELL",base["fair"],base["bid"],base["ask"],w)
     assert reservation_accepts("SELL",shifted["fair"],shifted["bid"],shifted["ask"],w)
 
