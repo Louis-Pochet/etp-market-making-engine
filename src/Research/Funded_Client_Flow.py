@@ -27,6 +27,10 @@ def compare(n_scenarios=30,n_events=40,seed=2026,dt=1/252,
     return {"summary":{p:summarize_runs(results[p]) for p in POLICIES},
             "funding":{p:mean(x["funding_pnl"] for x in results[p])
                        for p in POLICIES},
+            "attribution":{p:{key:mean(x[key] for x in results[p])
+                              for key in ("spot_pnl","theta_pnl","funding_pnl",
+                                          "client_edge","hedge_drag")}
+                           for p in POLICIES},
             "paired":{p:paired_difference(results[p],results["fixed"])
                       for p in POLICIES[1:]},
             "n_scenarios":n_scenarios,"n_events":n_events}
@@ -43,6 +47,15 @@ def demo():
         print(f"{policy:<19}{x['mean_pnl']:>13.2f}{x['std_pnl']:>13.2f}"
               f"{x['p05']:>13.2f}{r['funding'][policy]:>16.2f}"
               f"{x['mean_fills']:>12.2f}{x['mean_hedges']:>12.2f}")
+    print("-"*101)
+    print("MEAN P&L ATTRIBUTION (spot-first mark convention; USD)")
+    print(f"{'Policy':<19}{'Spot':>12}{'Theta':>12}{'Funding':>12}"
+          f"{'Client edge':>15}{'Hedge drag':>15}{'Reconciled':>15}")
+    for policy,a in r["attribution"].items():
+        total=a["spot_pnl"]+a["theta_pnl"]+a["funding_pnl"]+a["client_edge"]-a["hedge_drag"]
+        print(f"{policy:<19}{a['spot_pnl']:>12.2f}{a['theta_pnl']:>12.2f}"
+              f"{a['funding_pnl']:>12.2f}{a['client_edge']:>15.2f}"
+              f"{a['hedge_drag']:>15.2f}{total:>15.2f}")
     print("-"*101)
     for policy,x in r["paired"].items():
         print(f"{policy} minus fixed: {x['mean_difference']:+.2f} USD"
