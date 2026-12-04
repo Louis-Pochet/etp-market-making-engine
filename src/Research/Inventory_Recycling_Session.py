@@ -41,8 +41,11 @@ def run(policy="fixed",n=12,inventory_cap=1000):
         inventory+=(-row["filled"] if req.side=="BUY" else row["filled"])
         if abs(inventory)>inventory_cap:
             raise ArithmeticError("Client inventory cap exceeded")
-        if abs(inventory)<abs(before):
-            freed+=abs(before)-abs(inventory)
+        # A reversal can close existing inventory and open the opposite side.
+        # Count only the closed portion, even when absolute inventory is unchanged.
+        signed_change=inventory-before
+        if before*signed_change<0:
+            freed+=min(abs(before),abs(signed_change))
         peak=max(peak,abs(inventory))
         events.append({"side":req.side,"requested":req.quantity,
                        "filled":row["filled"],"status":row["status"],
