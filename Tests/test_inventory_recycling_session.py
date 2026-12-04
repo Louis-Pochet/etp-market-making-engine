@@ -62,3 +62,11 @@ def test_reproducibility():
 def test_zero_inventory_cap_rejects():
     r=run(n=4,inventory_cap=0)
     assert r["filled"]==0 and r["risk_rejects"]==4
+
+
+def test_cross_zero_counts_closed_inventory():
+    r=run(n=8)
+    # Each reversal closes 1,000 existing warrants before opening the other side.
+    assert r["freed_inventory"]==3000
+    assert r["events"][2]["inventory_before"]==-1000
+    assert r["events"][2]["inventory_after"]==1000
