@@ -13,7 +13,12 @@ def test_score_penalizes_dispersion():
 
 def test_evaluate_zero_skew_equals_fixed():
     flows=(requests(seed=1,n=3),requests(seed=2,n=3))
-    assert evaluate(flows,0)==evaluate(flows,0,policy="fixed")
+    inventory=evaluate(flows,0)
+    fixed=evaluate(flows,0,policy="fixed")
+    for left,right in zip(inventory,fixed):
+        assert left["policy"]=="inventory"
+        assert right["policy"]=="fixed"
+        assert {k:v for k,v in left.items() if k!="policy"}=={k:v for k,v in right.items() if k!="policy"}
 
 
 def test_calibrate_reproducible():
