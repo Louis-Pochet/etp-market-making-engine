@@ -75,8 +75,8 @@ def evaluate(n_scenarios=40,n_events=24,seed=2026,inventory_cap=1000,
     paired={}
     for policy in POLICIES[1:]:
         paired[policy]=paired_difference(
-            [x["pnl"] for x in runs[policy]],
-            [x["pnl"] for x in runs["fixed"]])
+            runs[policy],
+            runs["fixed"])
     return {"scenarios":n_scenarios,"events":n_events,
             "inventory_cap":inventory_cap,"partial_fills":partial_fills,
             "summaries":summaries,"paired_vs_fixed":paired}
