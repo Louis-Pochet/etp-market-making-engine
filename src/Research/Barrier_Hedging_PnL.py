@@ -84,7 +84,6 @@ def simulate_barrier_hedging(
 
     results={}
     for rule,state in states.items():
-        final_turbo=np.where(state["alive"],max(0.0,1.0),0.0)
         # Vector-valued intrinsic terminal valuation for surviving contracts.
         final_turbo=np.where(state["alive"],
                              np.maximum(s-financing,0.0)/ratio,0.0)
@@ -124,7 +123,7 @@ def main():
     print("-"*88)
     for rule in ("discrete","bridge"):
         x=r[rule]
-        ko,ko_ci=_estimate(x["ko"].astype(float))
+        ko,_=_estimate(x["ko"].astype(float))
         pnl,pnl_ci=_estimate(x["pnl"])
         cost,_=_estimate(x["unwind_cost"])
         print(f"{rule.upper():>10} | KO {ko:>7.2%} | mean P&L {pnl:>+10.2f} USD "
