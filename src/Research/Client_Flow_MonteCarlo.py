@@ -11,6 +11,7 @@ from src.Desk.Execution_Comparison import make_desk,synthetic_market
 from src.Desk.Trading_Desk import theoretical_price
 from src.Desk.Constrained_Hedge_Optimizer import optimize
 from src.Desk.Risk_Gated_Session import client_quote
+from src.Desk.Time_Funding_Session import advance
 
 
 @dataclass(frozen=True)
@@ -56,7 +57,8 @@ def quote_for(desk,policy,half_spread=.02,skew=.000002,
 
 def simulate(flow,policy="fixed",limits=(25.,2.,40.),
              half_spread=.02,inventory_skew=.000002,delta_skew=.000005,
-             hedge_half_spread=.02,hedge_depth=5000):
+             hedge_half_spread=.02,hedge_depth=5000,
+             elapsed_years=0.0,borrow_rate=.06,lend_rate=.02):
     """Reservation-price acceptance; no forced fills or risk-limit breaches.
 
     A BUY executes when ask <= fair+willingness; SELL when bid >=
@@ -65,6 +67,15 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     """
     if not flow:
         raise ValueError("Empty flow")
+    if (not isfinite(elapsed_years) or elapsed_years<0 or
+        not isfinite(borrow_rate) or not isfinite(lend_rate) or
+        lend_rate<0 or borrow_rate<lend_rate):
+        raise ValueError("Invalid time/funding parameters")
+    # Preflight entire horizon: reject expiry before any simulation begins.
+    initial=make_desk()
+    if any(inst.kind!="stock" and inst.maturity<=elapsed_years*len(flow)
+           for inst in initial.instruments.values()):
+        raise ValueError("Simulation horizon reaches option expiry")
     desk=make_desk()
     accepted=0
     declined_price=0
@@ -73,6 +84,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     client_edge=0.
     hedge_drag=0.
     market_pnl=0.
+    funding_pnl=0.
     rows=[]
     for i,req in enumerate(flow,1):
         if (not isfinite(req.spot) or req.spot<=0 or
@@ -81,9 +93,14 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             or req.quantity<=0 or not isfinite(req.willingness)):
             raise ValueError("Invalid request")
         prior=desk.snapshot()
-        desk.mark_market(req.spot)
-        marked=desk.snapshot()
-        market_pnl+=marked["pnl"]-prior["pnl"]
+        if elapsed_years:
+            move=advance(desk,req.spot,elapsed_years,borrow_rate,lend_rate)
+            funding_pnl+=move["interest"]
+            market_pnl+=move["mark_pnl"]
+        else:
+            desk.mark_market(req.spot)
+            marked=desk.snapshot()
+            market_pnl+=marked["pnl"]-prior["pnl"]
         quote=quote_for(desk,policy,half_spread,inventory_skew,delta_skew)
         price=quote["ask"] if req.side=="BUY" else quote["bid"]
         acceptable=(price<=quote["fair"]+req.willingness
@@ -125,12 +142,13 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                      "side":req.side,"bid":quote["bid"],"ask":quote["ask"],
                      "pnl":final["pnl"],"risk":final["risk"]})
     final=desk.snapshot()
-    if abs(final["pnl"]-(market_pnl+client_edge-hedge_drag))>1e-7:
+    if abs(final["pnl"]-(market_pnl+funding_pnl+client_edge-hedge_drag))>1e-7:
         raise ArithmeticError("P&L attribution mismatch")
     return {"policy":policy,"pnl":final["pnl"],"accepted":accepted,
             "price_declines":declined_price,"risk_declines":declined_risk,
             "hedges":hedges,"client_edge":client_edge,"market_pnl":market_pnl,
-            "hedge_drag":hedge_drag,"final":final,"rows":tuple(rows)}
+            "hedge_drag":hedge_drag,"funding_pnl":funding_pnl,
+            "final":final,"rows":tuple(rows)}
 
 
 def compare(n_scenarios=20,n_events=60,seed=2026):
