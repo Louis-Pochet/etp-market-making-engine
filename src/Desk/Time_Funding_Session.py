@@ -6,6 +6,8 @@ Cash is a signed balance: positive earns lend rate, negative pays borrow rate.
 No stock borrow, margin, dividends, exercise or expiry settlement.
 """
 from math import exp,isfinite
+from dataclasses import replace
+from src.Desk.Trading_Desk import theoretical_price
 from src.Desk.Execution_Comparison import make_desk
 from src.Desk.Trading_Desk import theoretical_price
 
@@ -20,6 +22,11 @@ def advance(desk,spot,elapsed_years,borrow_rate=.06,lend_rate=.02):
            for inst in desk.instruments.values()):
         raise ValueError("Expiry settlement not implemented")
     before=desk.snapshot()
+    # Spot-first attribution convention: move spot at unchanged maturity,
+    # then age all options at the new spot. Sum equals exact MTM change.
+    spot_mtm=sum(desk.positions[sym]*theoretical_price(replace(inst,spot=spot))
+                 for sym,inst in desk.instruments.items())
+    spot_pnl=spot_mtm-before['mtm']
     rate=lend_rate if desk.cash>=0 else borrow_rate
     interest=desk.cash*(exp(rate*elapsed_years)-1)
     # Interest accrual is an explicit cash ledger item, not an execution fill.
@@ -27,10 +34,13 @@ def advance(desk,spot,elapsed_years,borrow_rate=.06,lend_rate=.02):
     desk.revision+=1
     after=desk.mark_market(spot,elapsed_years)
     mark_effect=after["mtm"]-before["mtm"]
-    if abs(after["pnl"]-before["pnl"]-interest-mark_effect)>1e-7:
+    theta_pnl=after["mtm"]-spot_mtm
+    if (abs(mark_effect-spot_pnl-theta_pnl)>1e-7 or
+        abs(after["pnl"]-before["pnl"]-interest-mark_effect)>1e-7):
         raise ArithmeticError("Funding/mark P&L reconciliation failed")
     return {"before":before,"after":after,"interest":interest,
-            "mark_pnl":mark_effect,"pnl_change":after["pnl"]-before["pnl"],
+            "mark_pnl":mark_effect,"spot_pnl":spot_pnl,
+            "theta_pnl":theta_pnl,"pnl_change":after["pnl"]-before["pnl"],
             "elapsed_years":elapsed_years}
 
 
