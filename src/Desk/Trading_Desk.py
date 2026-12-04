@@ -131,6 +131,35 @@ class TradingDesk:
                 self._book("HEDGE",sym,qty,theoretical_price(inst),fee)
         return self.snapshot()
 
+    def approve_hedge_with_market(self,proposal,market,option_fee=1.0,
+                                  stock_fee_per_share=0.02):
+        """Approve and simulate complete fills at executable synthetic quotes.
+
+        Preflight every leg before changing cash or positions. No partial fills.
+        """
+        from src.Desk.Execution_Liquidity import preflight
+        if proposal["revision"]!=self.revision:
+            raise ValueError("Stale hedge proposal: recalculate risk")
+        if any(not isfinite(x) or x<0 for x in (option_fee,stock_fee_per_share)):
+            raise ValueError("Invalid execution costs")
+        trades=proposal["trades"]
+        if len(trades)!=3 or tuple(sym for sym,_ in trades)!=(*self.options,self.stock):
+            raise ValueError("Hedge instrument mismatch")
+        if any(isinstance(q,bool) or not isinstance(q,int) for _,q in trades):
+            raise ValueError("Hedge lots must be integer")
+        candidate=dict(self.positions)
+        for sym,qty in trades:
+            candidate[sym]+=qty
+        residual=exposures([(inst,candidate[sym]) for sym,inst in self.instruments.items()])
+        if any(abs(x-y)>1e-8 for x,y in zip(residual,proposal["after"])):
+            raise ValueError("Hedge proposal residual mismatch")
+        fees={sym:(stock_fee_per_share if sym==self.stock else option_fee)
+              for sym in (*self.options,self.stock)}
+        fills=preflight(trades,market,fees)
+        for symbol,quantity,price,fee in fills:
+            self._book("HEDGE_MARKET",symbol,quantity,price,fee)
+        return self.snapshot()
+
     def reject_hedge(self,proposal):
         """No execution; return the unchanged snapshot."""
         if proposal["revision"]!=self.revision:
