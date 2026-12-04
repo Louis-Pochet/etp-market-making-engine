@@ -3,7 +3,7 @@
 Run: uv run python -m src.Desk.Trading_Desk
 No external execution, real quotes, funding or market connectivity.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import exp, log, sqrt, isfinite
 from scipy.stats import norm
 from src.Risk.Desk_Hedge_Monitor import Instrument, exposures, propose_hedge
@@ -84,6 +84,26 @@ class TradingDesk:
         if abs(self.positions[self.client]+desk_quantity)>self.max_client_inventory:
             raise ValueError("Client inventory limit exceeded")
         self._book("CLIENT_"+side,self.client,desk_quantity,price,0.0)
+        return self.snapshot()
+
+    def mark_market(self,spot,elapsed_years=0.0):
+        """Revalue all instruments at a new spot and reduced time to expiry.
+
+        Requires strictly positive remaining option maturity. Revaluation
+        invalidates outstanding hedge proposals, but does not book cash/fills.
+        """
+        if not isfinite(spot) or spot<=0:
+            raise ValueError("Invalid spot")
+        if not isfinite(elapsed_years) or elapsed_years<0:
+            raise ValueError("Invalid elapsed time")
+        if any(inst.kind!="stock" and inst.maturity<=elapsed_years
+               for inst in self.instruments.values()):
+            raise ValueError("Maturity reached: expiry settlement not implemented")
+        self.instruments={sym:replace(inst,spot=spot,
+                          maturity=inst.maturity-elapsed_years if inst.kind!="stock"
+                          else inst.maturity)
+                          for sym,inst in self.instruments.items()}
+        self.revision+=1
         return self.snapshot()
 
     def risk(self):
