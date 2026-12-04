@@ -113,6 +113,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             raise ValueError("Invalid request")
         requested_quantity+=req.quantity
         prior=desk.snapshot()
+        delta_before_mark=prior["risk"][0]
         if elapsed_years:
             move=advance(desk,req.spot,elapsed_years,borrow_rate,lend_rate)
             funding_pnl+=move["interest"]
@@ -125,6 +126,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             change=marked["pnl"]-prior["pnl"]
             market_pnl+=change
             spot_pnl+=change
+        pretrade_risk=desk.risk()
         quote=quote_for(desk,policy,half_spread,inventory_skew,delta_skew)
         price=quote["ask"] if req.side=="BUY" else quote["bid"]
         acceptable=(price<=quote["fair"]+req.willingness
@@ -188,7 +190,12 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                      "side":req.side,"requested":req.quantity,
                      "filled":event_filled,"unfilled":req.quantity-event_filled,
                      "bid":quote["bid"],"ask":quote["ask"],
-                     "pnl":final["pnl"],"risk":final["risk"]})
+                     "pnl":final["pnl"],"risk":final["risk"],
+                     "pretrade_risk":pretrade_risk,
+                     "delta_before_mark":delta_before_mark,
+                     "client_inventory":desk.positions[desk.client],
+                     "step_spot_pnl":(move["spot_pnl"] if elapsed_years else change),
+                     "step_theta_pnl":(move["theta_pnl"] if elapsed_years else 0.0)})
     final=desk.snapshot()
     if (filled_quantity!=sum(row["filled"] for row in rows) or
         requested_quantity!=sum(row["requested"] for row in rows) or
