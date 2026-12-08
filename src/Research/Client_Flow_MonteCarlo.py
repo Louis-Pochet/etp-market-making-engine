@@ -110,6 +110,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     rehedge_count=0
     rehedge_blocked=0
     risk_off_events=0
+    previous_spot=desk.instruments[desk.client].spot
     for i,req in enumerate(flow,1):
         if (not isfinite(req.spot) or req.spot<=0 or
             req.side not in ("BUY","SELL") or
@@ -118,6 +119,10 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             raise ValueError("Invalid request")
         requested_quantity+=req.quantity
         prior=desk.snapshot()
+        cumulative_before=(spot_pnl,theta_pnl,funding_pnl,client_edge,hedge_drag)
+        spot_change=req.spot-previous_spot
+        delta_approx=prior["risk"][0]*spot_change
+        gamma_approx=.5*prior["risk"][1]*spot_change**2
         delta_before_mark=prior["risk"][0]
         if elapsed_years:
             move=advance(desk,req.spot,elapsed_years,borrow_rate,lend_rate)
@@ -217,6 +222,15 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
         final=desk.snapshot()
         if abs(final["pnl"]-(final["cash"]+final["mtm"]))>1e-7:
             raise ArithmeticError("Cash/MTM mismatch")
+        step_spot=spot_pnl-cumulative_before[0]
+        step_theta=theta_pnl-cumulative_before[1]
+        step_funding=funding_pnl-cumulative_before[2]
+        step_edge=client_edge-cumulative_before[3]
+        step_drag=hedge_drag-cumulative_before[4]
+        step_pnl=final["pnl"]-prior["pnl"]
+        if abs(step_pnl-(step_spot+step_theta+step_funding+step_edge-step_drag))>1e-7:
+            raise ArithmeticError("Event P&L attribution mismatch")
+        previous_spot=req.spot
         rows.append({"event":i,"status":status,"spot":req.spot,
                      "side":req.side,"requested":req.quantity,
                      "filled":event_filled,"unfilled":req.quantity-event_filled,
@@ -226,6 +240,15 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                      "rehedge_status":rehedge_status,
                      "risk_off":risk_off,
                      "delta_before_mark":delta_before_mark,
+                     "spot_change":spot_change,
+                     "delta_spot_approx":delta_approx,
+                     "delta_gamma_spot_approx":delta_approx+gamma_approx,
+                     "spot_approx_residual":step_spot-delta_approx-gamma_approx,
+                     "step_funding_pnl":step_funding,
+                     "step_client_edge":step_edge,
+                     "step_hedge_drag":step_drag,
+                     "step_total_pnl":step_pnl,
+                     "positions_before_mark":dict(prior["positions"]),
                      "client_inventory":desk.positions[desk.client],
                      "step_spot_pnl":(move["spot_pnl"] if elapsed_years else change),
                      "step_theta_pnl":(move["theta_pnl"] if elapsed_years else 0.0)})
