@@ -46,8 +46,22 @@ def run():
                      "after": after, "hedge_trades": proposal["trades"]})
     if not any(qty for _, qty in rows[0]["hedge_trades"]):
         raise ArithmeticError("Opening put exposure was not hedged")
-    return {"events": tuple(rows), "final": desk.snapshot(),
-            "blotter": tuple(desk.blotter)}
+    # Risk limits permit residual positions; explicitly flatten hedge inventory.
+    if desk.positions[desk.client] != 0:
+        raise ArithmeticError("Client inventory not closed")
+    unwind_trades = tuple((sym, -desk.positions[sym])
+                          for sym in (*desk.options, desk.stock))
+    proposal = {"revision": desk.revision, "trades": unwind_trades,
+                "after": (0.0, 0.0, 0.0), "limits": desk.risk_limits}
+    desk.approve_hedge_with_market(
+        proposal, synthetic_market(desk, half_spread=.02, depth=5000))
+    final = desk.snapshot()
+    if any(final["positions"].values()) or any(abs(g) > 1e-8 for g in final["risk"]):
+        raise ArithmeticError("Final desk inventory not flat")
+    if abs(final["pnl"] - final["cash"] - final["mtm"]) > 1e-8:
+        raise ArithmeticError("Final accounting mismatch")
+    return {"events": tuple(rows), "final": final,
+            "unwind_trades": unwind_trades, "blotter": tuple(desk.blotter)}
 
 
 def demo():
@@ -59,6 +73,7 @@ def demo():
               f" | desk put inventory={row['after']['positions']['CLIENT_PUT_105']:+d}"
               f" | P&L={row['after']['pnl']:+.2f}")
         print(f"   Hedge trades: {row['hedge_trades']}")
+    print("End-of-session hedge unwind:", result["unwind_trades"])
     s = result["final"]
     print(f"Final cash={s['cash']:+.2f} | MTM={s['mtm']:+.2f}"
           f" | P&L={s['pnl']:+.2f} | Greeks={s['risk']}")
