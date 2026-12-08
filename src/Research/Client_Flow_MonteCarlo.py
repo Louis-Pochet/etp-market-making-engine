@@ -61,7 +61,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
              hedge_half_spread=.02,hedge_depth=5000,
              elapsed_years=0.0,borrow_rate=.06,lend_rate=.02,
              partial_fills=False,client_lot_size=250,
-             max_client_inventory=None):
+             max_client_inventory=None,auto_rehedge=False):
     """Reservation-price acceptance; no forced fills or risk-limit breaches.
 
     A BUY executes when ask <= fair+willingness; SELL when bid >=
@@ -79,6 +79,8 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     if any(inst.kind!="stock" and inst.maturity<=elapsed_years*len(flow)
            for inst in initial.instruments.values()):
         raise ValueError("Simulation horizon reaches option expiry")
+    if not isinstance(auto_rehedge,bool):
+        raise ValueError("Invalid auto_rehedge flag")
     if not isinstance(partial_fills,bool):
         raise ValueError('Invalid partial flag')
     if (isinstance(client_lot_size,bool) or not isinstance(client_lot_size,int)
@@ -105,6 +107,8 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     spot_pnl=0.
     theta_pnl=0.
     rows=[]
+    rehedge_count=0
+    rehedge_blocked=0
     for i,req in enumerate(flow,1):
         if (not isfinite(req.spot) or req.spot<=0 or
             req.side not in ("BUY","SELL") or
@@ -127,6 +131,24 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             market_pnl+=change
             spot_pnl+=change
         pretrade_risk=desk.risk()
+        rehedge_status="NOT_NEEDED"
+        if auto_rehedge and any(abs(x)>lim+1e-8 for x,lim in zip(pretrade_risk,limits)):
+            market=synthetic_market(desk,half_spread=hedge_half_spread,depth=hedge_depth)
+            outcome=optimize(desk,limits=limits,market=market)
+            if outcome["status"]=="blocked":
+                rehedge_status="BLOCKED"
+                rehedge_blocked+=1
+            else:
+                proposal=outcome["proposal"]
+                if any(q for _,q in proposal["trades"]):
+                    before_rehedge=desk.snapshot()
+                    desk.approve_hedge_with_market(proposal,market)
+                    hedge_drag+=before_rehedge["pnl"]-desk.snapshot()["pnl"]
+                    hedges+=1
+                    rehedge_count+=1
+                    rehedge_status="EXECUTED"
+                else:
+                    rehedge_status="NO_TRADES"
         quote=quote_for(desk,policy,half_spread,inventory_skew,delta_skew)
         price=quote["ask"] if req.side=="BUY" else quote["bid"]
         acceptable=(price<=quote["fair"]+req.willingness
@@ -192,6 +214,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                      "bid":quote["bid"],"ask":quote["ask"],
                      "pnl":final["pnl"],"risk":final["risk"],
                      "pretrade_risk":pretrade_risk,
+                     "rehedge_status":rehedge_status,
                      "delta_before_mark":delta_before_mark,
                      "client_inventory":desk.positions[desk.client],
                      "step_spot_pnl":(move["spot_pnl"] if elapsed_years else change),
@@ -209,7 +232,9 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             "partial_count":partial_count,"filled_quantity":filled_quantity,
             "requested_quantity":requested_quantity,
             "price_declines":declined_price,"risk_declines":declined_risk,
-            "hedges":hedges,"client_edge":client_edge,"market_pnl":market_pnl,
+            "hedges":hedges,"rehedge_count":rehedge_count,
+            "rehedge_blocked":rehedge_blocked,
+            "client_edge":client_edge,"market_pnl":market_pnl,
             "hedge_drag":hedge_drag,"funding_pnl":funding_pnl,
             "spot_pnl":spot_pnl,"theta_pnl":theta_pnl,
             "final":final,"rows":tuple(rows)}
