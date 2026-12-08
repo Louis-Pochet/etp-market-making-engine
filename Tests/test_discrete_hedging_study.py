@@ -1,7 +1,8 @@
 """Accounting and reproducibility tests for discrete hedging experiment."""
 import pytest
 from src.Research.Discrete_Hedging_Study import (
-    call_value_delta,path,hedge_path,study,FREQUENCIES)
+    call_value_delta,path,hedge_path,study,FREQUENCIES,
+    normal_mean_ci,paired_pnl_difference)
 
 
 def test_atm_delta_between_zero_and_one():
@@ -66,3 +67,34 @@ def test_shared_terminal_spot_across_policies():
     r=study(n_paths=3)
     for i in range(3):
         assert len({r["runs"][f][i]["terminal_spot"] for f in FREQUENCIES})==1
+
+
+def test_normal_mean_ci_constant_values():
+    assert normal_mean_ci([2.,2.,2.])==pytest.approx((2.,2.))
+
+
+def test_normal_mean_ci_rejects_one_sample():
+    with pytest.raises(ValueError):
+        normal_mean_ci([1.])
+
+
+def test_paired_difference_is_exact_on_same_path():
+    r=study(n_paths=5,seed=12,half_spread_bps=20.)
+    d=paired_pnl_difference(r,5,reference=1)
+    expected=[x["pnl"]-y["pnl"] for x,y in zip(r["runs"][5],r["runs"][1])]
+    assert d["mean_difference"]==pytest.approx(sum(expected)/len(expected))
+    assert d["n_pairs"]==5
+    assert d["ci95"][0]<=d["mean_difference"]<=d["ci95"][1]
+
+
+def test_paired_self_comparison_zero():
+    r=study(n_paths=3)
+    d=paired_pnl_difference(r,1,1)
+    assert d["mean_difference"]==pytest.approx(0.)
+    assert d["ci95"]==pytest.approx((0.,0.))
+
+
+def test_summary_includes_mean_pnl_ci():
+    r=study(n_paths=3)
+    for x in r["summary"].values():
+        assert x["mean_pnl_ci95"][0]<=x["mean_pnl"]<=x["mean_pnl_ci95"][1]
