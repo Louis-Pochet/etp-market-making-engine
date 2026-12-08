@@ -33,6 +33,11 @@ def run_policy(spots,style="delta_only",threshold=5.0,
     if len(spots)<2 or any(not isfinite(s) or s<=0 for s in spots):
         raise ValueError("Invalid spot path")
     desk=make_desk()
+    if style=="delta_only":
+        # Research control: intentionally leave Gamma/Vega unconstrained.
+        # The production-style approval gate remains enforced; the control
+        # uses explicit permissive limits rather than bypassing that gate.
+        desk.risk_limits=(1e9,1e9,1e9)
     desk.mark_market(float(spots[0]))
     fair=theoretical_price(desk.instruments[desk.client])
     desk.client_trade("BUY",5000,fair+0.02)
@@ -92,7 +97,8 @@ def demo():
               f"{final['fees']:>12.2f}{final['pnl']:>12.2f}")
     print("-"*94)
     print("Note: P&L is path-specific, not evidence of optimal policy.")
-    print("Threshold triggers only on Delta; Gamma and Vega are displayed but not hard limits.")
+    print("Delta-only is a deliberately unconstrained Gamma/Vega research control.")
+    print("Its desk limits are explicitly permissive; do not use this control for live risk gating.")
     print("Prices, spread, impact and liquidity are synthetic; no market routing.")
     print("="*94+"\n")
 
