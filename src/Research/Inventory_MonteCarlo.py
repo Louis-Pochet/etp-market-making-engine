@@ -68,7 +68,7 @@ def evaluate(n_scenarios=40,n_events=24,seed=2026,inventory_cap=1000,
         pnls=[r["pnl"] for r in observations]
         summaries[policy]={
             "mean_pnl":mean(pnls),"std_pnl":stdev(pnls),
-            "positive_rate":mean(x>0 for x in pnls),
+            "positive_rate":sum(int(x>0) for x in pnls)/len(pnls),
             "mean_rehedges":mean(r["rehedge_count"] for r in observations),
             "mean_rehedge_blocked":mean(r["rehedge_blocked"] for r in observations),
             "mean_end_risk_breaches":mean(r["end_risk_breaches"] for r in observations),
