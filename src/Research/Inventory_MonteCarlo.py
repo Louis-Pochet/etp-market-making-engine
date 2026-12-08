@@ -11,7 +11,7 @@ from src.Research.Client_Flow_Validation import quantile,paired_difference
 POLICIES=("fixed","inventory","inventory_risk")
 
 def evaluate(n_scenarios=40,n_events=24,seed=2026,inventory_cap=1000,
-             partial_fills=True,elapsed_years=1/252):
+             partial_fills=True,elapsed_years=1/252,auto_rehedge=False):
     """Use identical latent demand per scenario for all quoting policies.
 
     Note: identical requests do not imply identical executed trades.
@@ -23,6 +23,8 @@ def evaluate(n_scenarios=40,n_events=24,seed=2026,inventory_cap=1000,
         raise ValueError("At least one event required")
     if isinstance(inventory_cap,bool) or not isinstance(inventory_cap,int) or inventory_cap<0:
         raise ValueError("Invalid inventory cap")
+    if not isinstance(auto_rehedge,bool):
+        raise ValueError("Invalid auto_rehedge flag")
     if not isinstance(partial_fills,bool):
         raise ValueError("Invalid partial flag")
     if not isfinite(elapsed_years) or elapsed_years<0:
@@ -33,7 +35,8 @@ def evaluate(n_scenarios=40,n_events=24,seed=2026,inventory_cap=1000,
         for policy in POLICIES:
             result=simulate(flow,policy=policy,partial_fills=partial_fills,
                             max_client_inventory=inventory_cap,
-                            elapsed_years=elapsed_years)
+                            elapsed_years=elapsed_years,
+                            auto_rehedge=auto_rehedge)
             inventory=0
             closed=0
             peak=0
@@ -54,6 +57,9 @@ def evaluate(n_scenarios=40,n_events=24,seed=2026,inventory_cap=1000,
                 "price_rejects":result["price_declines"],
                 "closed_inventory":closed,"peak_inventory":peak,
                 "hedge_drag":result["hedge_drag"],
+                "rehedge_count":result["rehedge_count"],
+                "rehedge_blocked":result["rehedge_blocked"],
+                "end_risk_breaches":sum(any(abs(v)>lim+1e-8 for v,lim in zip(row["risk"],(25,2,40))) for row in result["rows"]),
                 "funding_pnl":result["funding_pnl"],
                 "filled_quantity":result["filled_quantity"],
                 "requested_quantity":result["requested_quantity"]})
@@ -62,6 +68,10 @@ def evaluate(n_scenarios=40,n_events=24,seed=2026,inventory_cap=1000,
         pnls=[r["pnl"] for r in observations]
         summaries[policy]={
             "mean_pnl":mean(pnls),"std_pnl":stdev(pnls),
+            "positive_rate":mean(x>0 for x in pnls),
+            "mean_rehedges":mean(r["rehedge_count"] for r in observations),
+            "mean_rehedge_blocked":mean(r["rehedge_blocked"] for r in observations),
+            "mean_end_risk_breaches":mean(r["end_risk_breaches"] for r in observations),
             "p05_pnl":quantile(pnls,.05),"p01_pnl":quantile(pnls,.01),
             "mean_fill_rate":mean(r["fill_rate"] for r in observations),
             "mean_accepted":mean(r["accepted"] for r in observations),
@@ -79,6 +89,7 @@ def evaluate(n_scenarios=40,n_events=24,seed=2026,inventory_cap=1000,
             runs["fixed"])
     return {"scenarios":n_scenarios,"events":n_events,
             "inventory_cap":inventory_cap,"partial_fills":partial_fills,
+            "auto_rehedge":auto_rehedge,
             "summaries":summaries,"paired_vs_fixed":paired}
 
 
