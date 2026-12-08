@@ -61,7 +61,8 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
              hedge_half_spread=.02,hedge_depth=5000,
              elapsed_years=0.0,borrow_rate=.06,lend_rate=.02,
              partial_fills=False,client_lot_size=250,
-             max_client_inventory=None,auto_rehedge=False):
+             max_client_inventory=None,auto_rehedge=False,
+             rehedge_delta_trigger=None,rehedge_risk_weight=0.05):
     """Reservation-price acceptance; no forced fills or risk-limit breaches.
 
     A BUY executes when ask <= fair+willingness; SELL when bid >=
@@ -79,6 +80,11 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     if any(inst.kind!="stock" and inst.maturity<=elapsed_years*len(flow)
            for inst in initial.instruments.values()):
         raise ValueError("Simulation horizon reaches option expiry")
+    if (rehedge_delta_trigger is not None and
+        (not isfinite(rehedge_delta_trigger) or rehedge_delta_trigger<0)):
+        raise ValueError("Invalid rehedge Delta trigger")
+    if not isfinite(rehedge_risk_weight) or rehedge_risk_weight<0:
+        raise ValueError("Invalid rehedge risk weight")
     if not isinstance(auto_rehedge,bool):
         raise ValueError("Invalid auto_rehedge flag")
     if not isinstance(partial_fills,bool):
@@ -138,9 +144,13 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             spot_pnl+=change
         pretrade_risk=desk.risk()
         rehedge_status="NOT_NEEDED"
-        if auto_rehedge and any(abs(x)>lim+1e-8 for x,lim in zip(pretrade_risk,limits)):
+        hard_breach=any(abs(x)>lim+1e-8 for x,lim in zip(pretrade_risk,limits))
+        soft_trigger=(rehedge_delta_trigger is not None and
+                      abs(pretrade_risk[0])>rehedge_delta_trigger+1e-8)
+        if auto_rehedge and (hard_breach or soft_trigger):
             market=synthetic_market(desk,half_spread=hedge_half_spread,depth=hedge_depth)
-            outcome=optimize(desk,limits=limits,market=market)
+            outcome=optimize(desk,limits=limits,market=market,
+                             risk_weight=rehedge_risk_weight)
             if outcome["status"]=="blocked":
                 rehedge_status="BLOCKED"
                 rehedge_blocked+=1
