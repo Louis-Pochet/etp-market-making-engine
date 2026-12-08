@@ -109,6 +109,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     rows=[]
     rehedge_count=0
     rehedge_blocked=0
+    risk_off_events=0
     for i,req in enumerate(flow,1):
         if (not isfinite(req.spot) or req.spot<=0 or
             req.side not in ("BUY","SELL") or
@@ -156,7 +157,15 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                     else price>=quote["fair"]-req.willingness)
         status="PRICE"
         event_filled=0
-        if not acceptable:
+        risk_off=(auto_rehedge and any(abs(x)>lim+1e-8
+                  for x,lim in zip(desk.risk(),limits)))
+        if risk_off:
+            # Fail closed: no new client fills while an unresolved breach exists.
+            # Market marks and funding continue, preserving existing risk/P&L.
+            status="RISK_OFF"
+            risk_off_events+=1
+            declined_risk+=1
+        elif not acceptable:
             declined_price+=1
         elif partial_fills:
             before=desk.snapshot()
@@ -215,6 +224,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                      "pnl":final["pnl"],"risk":final["risk"],
                      "pretrade_risk":pretrade_risk,
                      "rehedge_status":rehedge_status,
+                     "risk_off":risk_off,
                      "delta_before_mark":delta_before_mark,
                      "client_inventory":desk.positions[desk.client],
                      "step_spot_pnl":(move["spot_pnl"] if elapsed_years else change),
@@ -234,6 +244,7 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
             "price_declines":declined_price,"risk_declines":declined_risk,
             "hedges":hedges,"rehedge_count":rehedge_count,
             "rehedge_blocked":rehedge_blocked,
+            "risk_off_events":risk_off_events,
             "client_edge":client_edge,"market_pnl":market_pnl,
             "hedge_drag":hedge_drag,"funding_pnl":funding_pnl,
             "spot_pnl":spot_pnl,"theta_pnl":theta_pnl,
