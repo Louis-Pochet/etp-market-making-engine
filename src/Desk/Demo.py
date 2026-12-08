@@ -1,0 +1,53 @@
+"""Single-command, reproducible ETP market-making desk demonstration.
+
+Run: uv run python -m src.Desk.Demo
+All prices, client demand, and execution liquidity are synthetic.
+"""
+from src.Research.Client_Flow_MonteCarlo import requests,simulate
+
+def run(seed=2026,n_events=12,policy="fixed",inventory_cap=1000):
+    flow=requests(seed=seed,n=n_events)
+    result=simulate(flow,policy=policy,max_client_inventory=inventory_cap,
+                    partial_fills=True,elapsed_years=1/252)
+    if abs(result["pnl"]-(result["spot_pnl"]+result["theta_pnl"]+
+        result["funding_pnl"]+result["client_edge"]-result["hedge_drag"]))>1e-7:
+        raise ArithmeticError("P&L reconciliation failed")
+    if any(abs(row["risk"][0])>25+1e-7 or
+           abs(row["risk"][1])>2+1e-7 or
+           abs(row["risk"][2])>40+1e-7 for row in result["rows"]):
+        raise ArithmeticError("Post-trade risk limit exceeded")
+    if abs(result["final"]["positions"]["CLIENT_CALL_105"])>inventory_cap:
+        raise ArithmeticError("Client inventory cap exceeded")
+    return result
+
+def demo():
+    r=run()
+    print("\n"+"="*113)
+    print("ETP MARKET MAKING ENGINE | END-TO-END DESK SESSION | SYNTHETIC")
+    print("="*113)
+    print("Product: call warrant | Client BUY = desk sells | Inventory cap: 1,000 warrants")
+    print("Hedges: stock + two vanilla options | Delta/Gamma/Vega posttrade limits: 25 / 2 / 40")
+    print("-"*113)
+    print(f"{'#':>3} {'Spot':>9} {'Client':>7} {'Requested':>10} {'Filled':>8}"
+          f" {'Status':>9} {'Bid':>10} {'Ask':>10} {'Inventory':>10} {'Delta':>9} {'P&L':>11}")
+    for x in r["rows"]:
+        print(f"{x['event']:>3} {x['spot']:>9.2f} {x['side']:>7}"
+              f" {x['requested']:>10} {x['filled']:>8} {x['status']:>9}"
+              f" {x['bid']:>10.4f} {x['ask']:>10.4f}"
+              f" {x['client_inventory']:>10} {x['risk'][0]:>9.2f} {x['pnl']:>11.2f}")
+    print("-"*113)
+    print(f"Client quantity: {r['filled_quantity']}/{r['requested_quantity']}"
+          f" | Accepted orders: {r['accepted']} | Partials: {r['partial_count']}"
+          f" | Price declines: {r['price_declines']} | Risk declines: {r['risk_declines']}")
+    print(f"Spot P&L      {r['spot_pnl']:+12.2f} USD")
+    print(f"Theta P&L     {r['theta_pnl']:+12.2f} USD")
+    print(f"Funding P&L   {r['funding_pnl']:+12.2f} USD")
+    print(f"Client edge   {r['client_edge']:+12.2f} USD")
+    print(f"Hedge drag    {-r['hedge_drag']:+12.2f} USD")
+    print(f"TOTAL P&L     {r['pnl']:+12.2f} USD")
+    print("PASS: P&L attribution, final inventory cap, and posttrade Greek limits.")
+    print("No live orders, market calibration, queue model, or expiry settlement.")
+    print("="*113+"\n")
+
+if __name__=="__main__":
+    demo()
