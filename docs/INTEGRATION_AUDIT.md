@@ -55,3 +55,11 @@ The user-verified paired holdout found no statistically supported policy winner.
 ## Next implementation order
 
 **First:** enforce the approval boundary and specify blocked-risk client behavior, with adversarial tests. **Second:** consolidate session reports and README. **Third:** improve statistical analysis and historical-input validation without changing the untouched holdout.
+
+## Implementation progress — 2026-12-08
+
+- Hedge approval now checks both desk limits and any stricter proposal limits. The delta-only research comparison uses explicit permissive desk limits rather than bypassing approval. **User-verified regression baseline: 531 tests passing** after this fix.
+- Unresolved post-mark Greek breaches enter a fail-closed `RISK_OFF` client execution state; an outage regression covers the zero-depth case.
+- Six additional accounting invariants have been added in `Tests/test_accounting_invariants.py`, covering client cash signs, execution drag, atomic liquidity rejection, atomic client rejection, funding attribution and expiry preflight. **These six tests are awaiting local execution**.
+- The end-to-end demo now includes final positions, cash, MTM, fees, fill count and Greeks in its console report.
+- Still open: independently verified full suite after the accounting additions, paired uncertainty for discrete hedging, risk-reducing-only recovery workflow, and actual market data integration. Do not merge until the new suite passes.
