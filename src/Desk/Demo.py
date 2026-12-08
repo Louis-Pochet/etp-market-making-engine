@@ -33,6 +33,7 @@ def demo():
               f" {x['client_inventory']:>10} {x['risk'][0]:>9.2f} {x['pnl']:>11.2f}")
     print("-"*113)
     print(f"Corrective hedges: {r['rehedge_count']} | Blocked corrective hedges: {r['rehedge_blocked']} | Risk-off events: {r['risk_off_events']}")
+    print("Risk-off policy: no new client fills until all three Greeks are back within limits.")
     print(f"Client quantity: {r['filled_quantity']}/{r['requested_quantity']}"
           f" | Accepted orders: {r['accepted']} | Partials: {r['partial_count']}"
           f" | Price declines: {r['price_declines']} | Risk declines: {r['risk_declines']}")
@@ -44,6 +45,12 @@ def demo():
     print(f"TOTAL P&L     {r['pnl']:+12.2f} USD")
     breaches=sum(any(abs(v)>lim+1e-7 for v,lim in zip(x["risk"],(25,2,40))) for x in r["rows"])
     print(f"PASS: P&L attribution and inventory cap | End-of-event Greek breaches: {breaches}")
+    print(f"Final cash {r['final']['cash']:+.2f} USD | MTM {r['final']['mtm']:+.2f} USD"
+          f" | Fees {r['final']['fees']:.2f} USD | Blotter fills {r['final']['fills']}")
+    print("Final Greeks (Delta, Gamma, Vega/1 vol pt): "
+          +", ".join(f"{float(x):+.3f}" for x in r["final"]["risk"]))
+    print("Final positions: "
+          +", ".join(f"{s}={q:+d}" for s,q in r["final"]["positions"].items()))
     print("Unresolved risk breaches suspend new client fills; existing risk and marked P&L remain visible.")
     print("No live orders, market calibration, queue model, or expiry settlement.")
     print("="*113)
