@@ -18,8 +18,7 @@ def run(seed=2026,n_events=12,policy="fixed",inventory_cap=1000):
 
 def demo():
     r=run()
-    print("
-"+"="*113)
+    print("="*113)
     print("ETP MARKET MAKING ENGINE | END-TO-END DESK SESSION | SYNTHETIC")
     print("="*113)
     print("Product: call warrant | Client BUY = desk sells | Inventory cap: 1,000 warrants")
@@ -46,8 +45,7 @@ def demo():
     print(f"PASS: P&L attribution and inventory cap | End-of-event Greek breaches: {breaches}")
     print("Existing risk can drift through limits after market moves; no automatic repair in this demo.")
     print("No live orders, market calibration, queue model, or expiry settlement.")
-    print("="*113+"
-")
+    print("="*113)
 
 if __name__=="__main__":
     demo()
