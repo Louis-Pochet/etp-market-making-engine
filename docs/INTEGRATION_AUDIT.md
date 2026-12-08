@@ -63,3 +63,11 @@ The user-verified paired holdout found no statistically supported policy winner.
 - Six additional accounting invariants have been added in `Tests/test_accounting_invariants.py`, covering client cash signs, execution drag, atomic liquidity rejection, atomic client rejection, funding attribution and expiry preflight. **These six tests are awaiting local execution**.
 - The end-to-end demo now includes final positions, cash, MTM, fees, fill count and Greeks in its console report.
 - Still open: independently verified full suite after the accounting additions, paired uncertainty for discrete hedging, risk-reducing-only recovery workflow, and actual market data integration. Do not merge until the new suite passes.
+
+## Statistical validation extension
+
+The discrete-hedging study now reports normal-approximation 95% confidence intervals for path-level mean P&L and **paired** mean P&L differences versus hedging every step. It uses identical simulated GBM paths across policies and reports pre-rebalance residual Delta explicitly. Five new regression tests were added. **Awaiting local execution: 542 tests expected** based on the last user-verified 537-test baseline. A confidence interval that includes zero does not establish a performance advantage; these intervals do not capture market-model uncertainty.
+
+## Why the example desk P&L is negative
+
+The user-verified 12-event synthetic session reconciles to **-32.46 USD**: spot repricing **-84.15**, time decay **+3.97**, cash funding **-0.54**, client execution edge **+50.00**, hedge execution drag **-1.74**. The first-order *final* Delta cannot reconstruct spot P&L across the whole path because holdings, option Greeks and underlying prices change between events. Cash **-1746.32** plus marked portfolio value **+1713.86** reconciles to the same **-32.46** (rounded). The loss is economically possible even when end-of-event Greeks remain within limits; risk limits cap exposures, not realized P&L. Avoid changing seeds, client demand or execution assumptions solely to obtain a positive demo P&L.
