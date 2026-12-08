@@ -8,7 +8,7 @@ from src.Research.Client_Flow_MonteCarlo import requests,simulate
 def run(seed=2026,n_events=12,policy="fixed",inventory_cap=1000):
     flow=requests(seed=seed,n=n_events)
     result=simulate(flow,policy=policy,max_client_inventory=inventory_cap,
-                    partial_fills=True,elapsed_years=1/252)
+                    partial_fills=True,elapsed_years=1/252,auto_rehedge=True)
     if abs(result["pnl"]-(result["spot_pnl"]+result["theta_pnl"]+
         result["funding_pnl"]+result["client_edge"]-result["hedge_drag"]))>1e-7:
         raise ArithmeticError("P&L reconciliation failed")
@@ -32,6 +32,7 @@ def demo():
               f" {x['bid']:>10.4f} {x['ask']:>10.4f}"
               f" {x['client_inventory']:>10} {x['risk'][0]:>9.2f} {x['pnl']:>11.2f}")
     print("-"*113)
+    print(f"Corrective hedges: {r['rehedge_count']} | Blocked corrective hedges: {r['rehedge_blocked']}")
     print(f"Client quantity: {r['filled_quantity']}/{r['requested_quantity']}"
           f" | Accepted orders: {r['accepted']} | Partials: {r['partial_count']}"
           f" | Price declines: {r['price_declines']} | Risk declines: {r['risk_declines']}")
@@ -43,7 +44,7 @@ def demo():
     print(f"TOTAL P&L     {r['pnl']:+12.2f} USD")
     breaches=sum(any(abs(v)>lim+1e-7 for v,lim in zip(x["risk"],(25,2,40))) for x in r["rows"])
     print(f"PASS: P&L attribution and inventory cap | End-of-event Greek breaches: {breaches}")
-    print("Existing risk can drift through limits after market moves; no automatic repair in this demo.")
+    print("Corrective hedging runs after each market mark, before client quoting; blocked hedges are reported.")
     print("No live orders, market calibration, queue model, or expiry settlement.")
     print("="*113)
 
