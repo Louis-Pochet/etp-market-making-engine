@@ -18,7 +18,8 @@ def run(seed=2026,n_events=12,policy="fixed",inventory_cap=1000):
 
 def demo():
     r=run()
-    print("\n"+"="*113)
+    print("
+"+"="*113)
     print("ETP MARKET MAKING ENGINE | END-TO-END DESK SESSION | SYNTHETIC")
     print("="*113)
     print("Product: call warrant | Client BUY = desk sells | Inventory cap: 1,000 warrants")
@@ -41,9 +42,12 @@ def demo():
     print(f"Client edge   {r['client_edge']:+12.2f} USD")
     print(f"Hedge drag    {-r['hedge_drag']:+12.2f} USD")
     print(f"TOTAL P&L     {r['pnl']:+12.2f} USD")
-    breaches=sum(any(abs(v)>lim+1e-7 for v,lim in zip(x["risk"],(25,2,40))) for x in r["rows"])\n    print(f"PASS: P&L attribution and inventory cap | End-of-event Greek breaches: {breaches}")\n    print("Existing risk can drift through limits after market moves; no automatic repair in this demo.")
+    breaches=sum(any(abs(v)>lim+1e-7 for v,lim in zip(x["risk"],(25,2,40))) for x in r["rows"])
+    print(f"PASS: P&L attribution and inventory cap | End-of-event Greek breaches: {breaches}")
+    print("Existing risk can drift through limits after market moves; no automatic repair in this demo.")
     print("No live orders, market calibration, queue model, or expiry settlement.")
-    print("="*113+"\n")
+    print("="*113+"
+")
 
 if __name__=="__main__":
     demo()
