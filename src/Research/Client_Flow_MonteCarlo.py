@@ -149,10 +149,19 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                       abs(pretrade_risk[0])>rehedge_delta_trigger+1e-8)
         if auto_rehedge and (hard_breach or soft_trigger):
             market=synthetic_market(desk,half_spread=hedge_half_spread,depth=hedge_depth)
-            outcome=optimize(desk,limits=limits,market=market,
+            # A soft trigger must change the posttrade target, not merely
+            # rerun the same hard-limit optimizer.
+            target_limits=(min(limits[0],rehedge_delta_trigger),*limits[1:]) if (
+                soft_trigger and rehedge_delta_trigger is not None
+                and rehedge_delta_trigger>0) else limits
+            outcome=optimize(desk,limits=target_limits,market=market,
                              risk_weight=rehedge_risk_weight)
+            if outcome["status"]=="blocked" and target_limits!=limits and hard_breach:
+                # A stricter target cannot prevent hard-breach remediation.
+                outcome=optimize(desk,limits=limits,market=market,
+                                 risk_weight=rehedge_risk_weight)
             if outcome["status"]=="blocked":
-                rehedge_status="BLOCKED"
+                rehedge_status="BLOCKED" if hard_breach else "SOFT_BLOCKED"
                 rehedge_blocked+=1
             else:
                 proposal=outcome["proposal"]
@@ -248,6 +257,8 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                      "pnl":final["pnl"],"risk":final["risk"],
                      "pretrade_risk":pretrade_risk,
                      "rehedge_status":rehedge_status,
+                     "soft_delta_triggered":soft_trigger,
+                     "hard_risk_breached_before_hedge":hard_breach,
                      "risk_off":risk_off,
                      "delta_before_mark":delta_before_mark,
                      "spot_change":spot_change,
