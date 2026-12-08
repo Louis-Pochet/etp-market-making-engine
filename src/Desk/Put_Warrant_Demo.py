@@ -21,7 +21,7 @@ def make_put_desk():
 
 def run():
     desk = make_put_desk()
-    events = (("SELL", 250, 100.), ("BUY", 250, 99.))
+    events = (("SELL", 750, 100.), ("BUY", 750, 99.))
     rows = []
     for side, quantity, spot in events:
         desk.mark_market(spot)
@@ -44,6 +44,8 @@ def run():
         rows.append({"side": side, "quantity": quantity, "spot": spot,
                      "fair": fair, "price": price, "before": before,
                      "after": after, "hedge_trades": proposal["trades"]})
+    if not any(qty for _, qty in rows[0]["hedge_trades"]):
+        raise ArithmeticError("Opening put exposure was not hedged")
     return {"events": tuple(rows), "final": desk.snapshot(),
             "blotter": tuple(desk.blotter)}
 
