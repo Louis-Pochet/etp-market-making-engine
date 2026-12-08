@@ -124,6 +124,20 @@ class TradingDesk:
             self.instruments[self.stock],limits=self.risk_limits,**kwargs)
         return {"revision":self.revision,**result}
 
+    def _validate_hedge_limits(self,proposal,residual):
+        """Enforce desk limits and the proposal's potentially tighter limits.
+
+        Executions that cannot restore an already-breached book must be handled
+        by a separate explicitly authorized risk-reduction workflow.
+        """
+        limits=proposal.get("limits",self.risk_limits)
+        if (len(limits)!=3 or len(self.risk_limits)!=3 or
+            any(not isfinite(x) or x<=0 for x in (*limits,*self.risk_limits))):
+            raise ValueError("Invalid hedge risk limits")
+        if any(abs(x)>min(a,b)+1e-8
+               for x,a,b in zip(residual,limits,self.risk_limits)):
+            raise ValueError("Hedge proposal exceeds risk limits")
+
     def approve_hedge(self,proposal,option_fee=1.0,stock_fee_per_share=0.02):
         """Explicit approval; all-or-nothing validation before booking fills."""
         if proposal["revision"]!=self.revision:
@@ -144,6 +158,7 @@ class TradingDesk:
         residual=exposures([(inst,candidate[sym]) for sym,inst in self.instruments.items()])
         if any(abs(x-y)>1e-8 for x,y in zip(residual,proposal["after"])):
             raise ValueError("Hedge proposal residual mismatch")
+        self._validate_hedge_limits(proposal,residual)
         for sym,qty in trades:
             if qty:
                 inst=self.instruments[sym]
@@ -173,6 +188,7 @@ class TradingDesk:
         residual=exposures([(inst,candidate[sym]) for sym,inst in self.instruments.items()])
         if any(abs(x-y)>1e-8 for x,y in zip(residual,proposal["after"])):
             raise ValueError("Hedge proposal residual mismatch")
+        self._validate_hedge_limits(proposal,residual)
         fees={sym:(stock_fee_per_share if sym==self.stock else option_fee)
               for sym in (*self.options,self.stock)}
         fills=preflight(trades,market,fees)
