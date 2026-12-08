@@ -41,3 +41,20 @@ def test_invalid_soft_trigger_is_rejected():
 def test_invalid_risk_weight_is_rejected():
     with pytest.raises(ValueError,match="risk weight"):
         simulate(requests(n=1),rehedge_risk_weight=-1)
+
+
+def test_soft_trigger_has_executable_effect_on_fixed_path():
+    # An opening client fill creates inventory Delta; next spot mark
+    # should cause a soft hedge even without a hard risk breach.
+    from src.Research.Client_Flow_MonteCarlo import Request
+    flow=(Request(100.0,"SELL",1000,0.05),
+          Request(100.5,"SELL",250,-0.05))
+    opts=dict(partial_fills=True,max_client_inventory=1000,
+              elapsed_years=1/252,auto_rehedge=True)
+    baseline=simulate(flow,**opts)
+    soft=simulate(flow,rehedge_delta_trigger=5.,**opts)
+    assert any(row["soft_delta_triggered"] for row in soft["rows"])
+    assert soft["rehedge_count"]>=baseline["rehedge_count"]
+    for row in soft["rows"]:
+        if row["rehedge_status"]=="EXECUTED" and not row["hard_risk_breached_before_hedge"]:
+            assert abs(row["pretrade_risk"][0])>5.
