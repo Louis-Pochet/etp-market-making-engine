@@ -20,6 +20,10 @@ def test_put_round_trip_and_cash_mtm():
     assert [row["side"] for row in result["events"]] == ["SELL", "BUY"]
     assert any(q for _, q in first["hedge_trades"])
     assert any(fill.kind == "HEDGE_MARKET" for fill in result["blotter"])
+    assert all(q == 0 for q in result["final"]["positions"].values())
+    assert all(abs(g) < 1e-8 for g in result["final"]["risk"])
+    assert result["final"]["mtm"] == pytest.approx(0.0)
+    assert any(q != 0 for _, q in result["unwind_trades"])
     assert result["final"]["pnl"] == pytest.approx(
         result["final"]["cash"] + result["final"]["mtm"])
     assert all(abs(v) <= limit + 1e-8 for v, limit in
