@@ -1,0 +1,57 @@
+# Integration audit — ETP market-making research prototype
+
+Audit date: 2026-12-08. Scope: source inspection of `src/Desk/Trading_Desk.py`, `src/Desk/Demo.py`, `src/Research/Client_Flow_MonteCarlo.py`, and `README.md`, plus user-reported execution of 529 passing tests. This is **not** a complete repository-wide code audit or a certification of production readiness.
+
+## Verified architecture
+
+- `TradingDesk` maintains signed positions, cash, a fill blotter, portfolio mark-to-market, and aggregated Greeks. A booked trade updates cash by `-quantity * execution_price - fee`.
+- `simulate` marks the portfolio, optionally accrues financing, attempts corrective hedges, generates quotes, checks synthetic client reservation prices, and processes risk-gated client fills.
+- `Demo.run` checks the final P&L attribution identity and the client inventory cap.
+- `Discrete_Hedging_Study` is a separate short-European-call delta-hedging experiment, not yet integrated into the warrant desk's dynamic hedge optimizer.
+
+## Priority findings
+
+### P0 — Risk-limit enforcement boundary
+
+`TradingDesk.approve_hedge` and `TradingDesk.approve_hedge_with_market` independently recalculate the candidate residual Greeks and compare them to the submitted proposal's `after` field. They do **not** independently check the candidate against `self.risk_limits` before booking. The optimizer enforces caller-supplied limits upstream, but a coherent proposal with residual risk above the desk's configured limits could pass the approval layer. The methods are also public and accept proposal dictionaries. **Action:** enforce a hard limit check in the execution approval boundary, with explicit, documented exceptions for corrective actions when an already-breached book cannot be fully restored. Add atomicity and adversarial tests.
+
+### P0 — Unresolved corrective hedge and quoting
+
+When `auto_rehedge=True`, `simulate` records `rehedge_status='BLOCKED'` if the marked book breaches limits and no executable corrective hedge exists, but then continues through client quoting and acceptance logic. Client trades are subject to another risk gate, yet the behavior is not a clearly specified risk-off state machine. **Action:** define risk-off policy (e.g. suspend new client executions while unresolved risk remains), surface state in event ledger, and test that no new client fills occur during an outage.
+
+### P1 — Distinguish limits and event-time risk
+
+The stress audit demonstrated a Delta increase from 24.919 to 60.227 against a limit of 25, with zero hedge depth and a blocked proposal. Do not equate risk-gated *new fills* with a guarantee of risk-limit compliance following exogenous spot movements. Report pretrade, posttrade and unresolved breaches separately.
+
+### P1 — Lifecycle and market realism
+
+The main desk refuses horizons reaching expiry; it has no exercise/settlement. It uses synthetic customer willingness, synthetic hedge quotes/depth, fixed implied volatility, and simplified funding. No actual order book, queue, market impact calibration or venue routing. **Action:** preserve these caveats in all reports; prioritize consistent accounting and failure behavior before additional models.
+
+### P1 — Statistical reporting
+
+The user-verified paired holdout found no statistically supported policy winner. Economic stress results are based on only 30 scenarios per case; a depth of 100 produced identical output to baseline, indicating that particular scenario was nonbinding. The zero-depth existing-position outage provides a more informative operational test. **Action:** report paired uncertainty and never infer real profitability from simulated customer reservation prices.
+
+### P2 — Documentation drift
+
+`README.md` still centers older 40-path findings and omits the independent holdout, economic sensitivity, zero-liquidity outage, and discrete-hedging modules. Its quick start checks out the feature branch only *after* suggesting a test run. **Action:** update the README once the P0 corrections are tested.
+
+## Completion gates
+
+1. **Risk gate:** no public hedge-approval method can silently book a limit-violating hedge; corrective hedging is specified and tested.
+2. **Outage behavior:** explicitly documented fail-closed or risk-reducing-only client policy, with regression tests.
+3. **Accounting:** invariant tests for cash, MTM, fills, fees, and P&L across fills, failed hedges, partial fills and time advances.
+4. **Reproducibility:** one terminal command for an end-to-end session, a stable seed, readable risk and P&L output.
+5. **Research:** uncertainty intervals for paired hedge frequencies, realistic limitations, and no parameter tuning on holdout.
+6. **Presentation:** README with architecture, verified commands, results, limitations, and a concise interview narrative.
+
+## Claims not yet justified
+
+- Production-grade market-making system.
+- Real-world alpha or positive expected profitability.
+- Empirically calibrated client demand or execution.
+- Complete Greek risk coverage across all market conditions.
+- A global optimum for the bounded hedge optimizer.
+
+## Next implementation order
+
+**First:** enforce the approval boundary and specify blocked-risk client behavior, with adversarial tests. **Second:** consolidate session reports and README. **Third:** improve statistical analysis and historical-input validation without changing the untouched holdout.
