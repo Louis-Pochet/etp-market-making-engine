@@ -12,6 +12,29 @@ from scipy.stats import norm
 FREQUENCIES=(1,4,5,63)
 
 
+def normal_mean_ci(values):
+    """Normal-approximation 95% CI for independent path-level observations."""
+    if len(values)<2:
+        raise ValueError("At least two observations required")
+    avg=mean(values)
+    margin=1.96*stdev(values)/sqrt(len(values))
+    return avg-margin,avg+margin
+
+
+def paired_pnl_difference(result,frequency,reference=1):
+    """Paired P&L difference: frequency minus reference, same GBM paths."""
+    if frequency not in result["runs"] or reference not in result["runs"]:
+        raise ValueError("Unknown hedge frequency")
+    a=result["runs"][frequency]
+    b=result["runs"][reference]
+    if len(a)!=len(b) or len(a)<2:
+        raise ValueError("Incompatible paired samples")
+    differences=[x["pnl"]-y["pnl"] for x,y in zip(a,b)]
+    return {"mean_difference":mean(differences),
+            "ci95":normal_mean_ci(differences),
+            "n_pairs":len(differences)}
+
+
 def call_value_delta(spot,strike,tau,vol):
     if tau<=0:
         return max(spot-strike,0.),float(spot>strike)
@@ -98,7 +121,8 @@ def study(n_paths=300,seed=32026,steps=63,realized_vol=.32,
     summary={}
     for f,obs in runs.items():
         pnls=[x["pnl"] for x in obs]
-        summary[f]={"mean_pnl":mean(pnls),"std_pnl":stdev(pnls),
+        summary[f]={"mean_pnl":mean(pnls),"mean_pnl_ci95":normal_mean_ci(pnls),
+                    "std_pnl":stdev(pnls),
                     "mean_cost":mean(x["costs"] for x in obs),
                     "mean_trades":mean(x["trades"] for x in obs),
                     "mean_abs_residual_delta":mean(x["mean_abs_residual_delta"] for x in obs)}
@@ -120,10 +144,22 @@ def demo():
             print(f"{f:<18}{x['mean_pnl']:>13.4f}{x['std_pnl']:>13.4f}"
                   f"{x['mean_cost']:>13.4f}{x['mean_trades']:>14.2f}"
                   f"{x['mean_abs_residual_delta']:>18.4f}")
+        print("95% CI for mean P&L (normal approximation, independent paths):")
+        for f,x in r["summary"].items():
+            lo,hi=x["mean_pnl_ci95"]
+            print(f"  Every {f:<3} steps: [{lo:+.4f}, {hi:+.4f}]")
+        print("Paired mean P&L difference vs hedging every step (same paths):")
+        for f in FREQUENCIES[1:]:
+            d=paired_pnl_difference(r,f)
+            lo,hi=d["ci95"]
+            print(f"  Every {f:<3} steps minus every 1: {d['mean_difference']:+.4f}"
+                  f" | CI95 [{lo:+.4f}, {hi:+.4f}]")
     print("Short one ATM call, stock delta hedge, 63 steps over 3 months, zero rates/dividends.")
     print("Frequencies are steps, not necessarily trading days; 63 means no intermediate rebalance.")
     print("Includes initial hedge and terminal liquidation, both with execution costs.")
     print("Constant BS IV and GBM realized volatility; no stochastic volatility, gaps or client flow.")
+    print("Intervals use normal approximation for paired independent paths, not model uncertainty.")
+    print("Residual Delta is measured before rebalancing; no statistically proven optimal policy.")
     print("No strategy calibration; Monte Carlo estimates subject to sampling error.")
     print("="*105)
 
