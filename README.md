@@ -11,15 +11,22 @@ Requires Python, [uv](https://docs.astral.sh/uv/) and the project dependencies.
 ```bash
 git clone https://github.com/Louis-Pochet/etp-market-making-engine.git
 cd etp-market-making-engine
-git checkout feature/brownian-bridge-barrier-risk
 uv sync
 uv run python -m pytest -q
 uv run python -m src.Desk.Demo
+uv run python -m src.Desk.Put_Warrant_Demo
 uv run python -m src.Research.Delta_Rehedge_Comparison
 uv run python -m src.Research.Delta_Rehedge_Holdout
 ```
 
-**Last user-verified local run (2026-12-08): 555 tests passed in 6.69 seconds.** This is a local report, not a GitHub CI attestation. The feature branch is pending review/merge.
+**Verified on local `main` (2026-12-08): 555 tests passed in 6.73 seconds.** The added put-warrant scenario and CI workflow are new changes and must pass their own verification.
+
+## Product scope
+
+- **Integrated client market making:** European-style call warrant (12-event demo), plus a separate synthetic **put-warrant** round-trip with executable stock/vanilla-option hedges, Greek gates and cash/MTM reconciliation.
+- **Vanilla option analytics:** Black–Scholes call and put prices and Delta/Gamma/Vega; stock as a hedge.
+- **Separate barrier research:** Turbo Long knock-out monitoring and hedge-unwind scenarios, **not** an integrated live Turbo desk.
+- **Not implemented as integrated client products:** Turbo Short, discount certificates, trackers or ETFs.
 
 ## Model workflow
 
