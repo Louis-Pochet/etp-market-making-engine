@@ -15,9 +15,11 @@ def test_put_price_and_negative_delta():
 def test_put_round_trip_and_cash_mtm():
     result = run()
     first, second = result["events"]
-    assert first["after"]["positions"]["CLIENT_PUT_105"] == 250
+    assert first["after"]["positions"]["CLIENT_PUT_105"] == 750
     assert second["after"]["positions"]["CLIENT_PUT_105"] == 0
     assert [row["side"] for row in result["events"]] == ["SELL", "BUY"]
+    assert any(q for _, q in first["hedge_trades"])
+    assert any(fill.kind == "HEDGE_MARKET" for fill in result["blotter"])
     assert result["final"]["pnl"] == pytest.approx(
         result["final"]["cash"] + result["final"]["mtm"])
     assert all(abs(v) <= limit + 1e-8 for v, limit in
