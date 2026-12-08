@@ -36,6 +36,8 @@ def compare(n_scenarios=30,n_events=24,seed=42026):
             "std_pnl":stdev(pnls),
             "p05":sorted(pnls)[max(0,int(0.05*len(pnls))-1)],
             "mean_corrective_hedges":mean(x["rehedge_count"] for x in obs),
+            "mean_soft_triggers":mean(sum(row["soft_delta_triggered"] for row in x["rows"]) for x in obs),
+            "mean_soft_blocked":mean(sum(row["rehedge_status"]=="SOFT_BLOCKED" for row in x["rows"]) for x in obs),
             "mean_hedge_drag":mean(x["hedge_drag"] for x in obs),
             "mean_filled_quantity":mean(x["filled_quantity"] for x in obs),
             "risk_off_events":sum(x["risk_off_events"] for x in obs),
@@ -56,7 +58,7 @@ def demo():
     print("="*105)
     print("ETP DESK | PAIRED DELTA REHEDGING COMPARISON | SYNTHETIC")
     print(f"{result['n_scenarios']} shared paths x {result['n_events']} events | hard Greek limits (25, 2, 40)")
-    print("Soft Delta triggers request optimization; they do NOT guarantee a hedge fill.")
+    print("Soft Delta thresholds are enforced as feasible posttrade targets; hard limits remain fallback.")
     print("-"*105)
     print(f"{'Policy':<20}{'Mean P&L':>13}{'Std P&L':>13}{'P05*':>12}"
           f"{'Rehedges':>12}{'Hedge drag':>14}{'Mean fill qty':>15}")
@@ -64,6 +66,9 @@ def demo():
         print(f"{name:<20}{x['mean_pnl']:>13.2f}{x['std_pnl']:>13.2f}"
               f"{x['p05']:>12.2f}{x['mean_corrective_hedges']:>12.2f}"
               f"{x['mean_hedge_drag']:>14.2f}{x['mean_filled_quantity']:>15.1f}")
+    print("Soft-trigger diagnostics (mean events per path):")
+    for name,x in result["summary"].items():
+        print(f"  {name}: triggers={x['mean_soft_triggers']:.2f} | blocked={x['mean_soft_blocked']:.2f}")
     print("Paired differences versus hard_limits_only (normal-approximation 95% CI):")
     for name,x in result["paired"].items():
         lo,hi=x["ci95"]
