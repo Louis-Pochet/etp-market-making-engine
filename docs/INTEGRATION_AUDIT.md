@@ -1,77 +1,65 @@
 # Integration audit — ETP market-making research prototype
 
-Audit date: 2026-12-08. Scope: source inspection of `src/Desk/Trading_Desk.py`, `src/Desk/Demo.py`, `src/Research/Client_Flow_MonteCarlo.py`, and `README.md`, plus user-reported execution of 529 passing tests. This is **not** a complete repository-wide code audit or a certification of production readiness.
+**Audit update:** 2026-12-08. **Last user-verified local suite:** 555 passing tests in 6.69 seconds. This is a review of selected source files and observed command output, **not** a complete repository-wide security audit, production certification, or independently executed CI result.
 
-## Verified architecture
+## Scope and evidence
 
-- `TradingDesk` maintains signed positions, cash, a fill blotter, portfolio mark-to-market, and aggregated Greeks. A booked trade updates cash by `-quantity * execution_price - fee`.
-- `simulate` marks the portfolio, optionally accrues financing, attempts corrective hedges, generates quotes, checks synthetic client reservation prices, and processes risk-gated client fills.
-- `Demo.run` checks the final P&L attribution identity and the client inventory cap.
-- `Discrete_Hedging_Study` is a separate short-European-call delta-hedging experiment, not yet integrated into the warrant desk's dynamic hedge optimizer.
+Reviewed source: desk simulation, constrained hedge optimizer, synthetic client-flow simulator, Delta rehedge comparison, held-out validation and README. User-provided terminal output confirmed 555 passing tests and the full 100-path holdout. The research branch is `feature/brownian-bridge-barrier-risk`, pending review and merge.
 
-## Priority findings
+## Engineering controls
 
-### P0 — Risk-limit enforcement boundary
+| Control | Status | Evidence / qualification |
+| --- | --- | --- |
+| Booked positions, cash, MTM and P&L reconciliation | Implemented and locally tested | 12-event desk P&L -32.46 USD = cash -1746.32 + MTM 1713.86 (rounded) |
+| Event P&L attribution | Implemented and locally tested | Exact repricing split into spot/theta/funding plus client edge minus hedge drag |
+| Hard Delta/Gamma/Vega gate at hedge approval | Implemented and regression tested | Approval checks both desk limits and any stricter proposal limits |
+| Partial client fills and inventory cap | Implemented and regression tested | Atomic trial executions; example cap 1,000 warrants |
+| Unresolved post-mark breach | Implemented and regression tested | Fail-closed risk-off blocks new client fills; existing risk remains visible |
+| Liquidity outage | Simulated and tested | Zero-depth scenario prevents hedge; does not magically eliminate existing breach |
+| Soft-Delta targets | Implemented and locally tested | Feasible stricter target 15 or 5; hard-limit fallback if a strict target is blocked during an existing hard breach |
+| Independent held-out comparison | Executed locally | 100 paired paths × 24 events, fixed seed 142026; no holdout retuning |
+| Production/live market readiness | **Not established** | No venue routing, market calibration, complete lifecycle or operational safeguards |
 
-`TradingDesk.approve_hedge` and `TradingDesk.approve_hedge_with_market` independently recalculate the candidate residual Greeks and compare them to the submitted proposal's `after` field. They do **not** independently check the candidate against `self.risk_limits` before booking. The optimizer enforces caller-supplied limits upstream, but a coherent proposal with residual risk above the desk's configured limits could pass the approval layer. The methods are also public and accept proposal dictionaries. **Action:** enforce a hard limit check in the execution approval boundary, with explicit, documented exceptions for corrective actions when an already-breached book cannot be fully restored. Add atomicity and adversarial tests.
+## Verified economic evidence
 
-### P0 — Unresolved corrective hedge and quoting
+**12-event desk:** Spot -84.15 USD; Theta +3.97; Funding -0.54; Client edge +50.00; Hedge drag -1.74; total **-32.46**. Residual Delta can cause losses between hedges even if all posttrade limits pass.
 
-When `auto_rehedge=True`, `simulate` records `rehedge_status='BLOCKED'` if the marked book breaches limits and no executable corrective hedge exists, but then continues through client quoting and acceptance logic. Client trades are subject to another risk gate, yet the behavior is not a clearly specified risk-off state machine. **Action:** define risk-off policy (e.g. suspend new client executions while unresolved risk remains), surface state in event ledger, and test that no new client fills occur during an outage.
+**30-path exploratory hedge comparison:** mean P&L hard-only 70.13, Delta-15 78.74, Delta-5 92.02 USD. Paired 95% CIs for mean improvements overlap zero.
 
-### P1 — Distinguish limits and event-time risk
+**100-path independent holdout:**
 
-The stress audit demonstrated a Delta increase from 24.919 to 60.227 against a limit of 25, with zero hedge depth and a blocked proposal. Do not equate risk-gated *new fills* with a guarantee of risk-limit compliance following exogenous spot movements. Report pretrade, posttrade and unresolved breaches separately.
+| Policy | Mean P&L USD | P05 USD | Worst 5% mean USD | Loss frequency | Mean hedge drag USD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hard limits | 119.75 | -113.90 | -210.28 | 25% | 3.67 |
+| Soft Delta 15 | 115.17 | -93.82 | -176.64 | 25% | 5.22 |
+| Soft Delta 5 | 115.26 | -84.12 | -138.56 | 19% | 8.31 |
 
-### P1 — Lifecycle and market realism
+Paired mean P&L difference versus hard limits:
+- Delta 15: -4.58 USD, 95% CI [-25.30, +16.14]
+- Delta 5: -4.48 USD, 95% CI [-29.50, +20.53]
 
-The main desk refuses horizons reaching expiry; it has no exercise/settlement. It uses synthetic customer willingness, synthetic hedge quotes/depth, fixed implied volatility, and simplified funding. No actual order book, queue, market impact calibration or venue routing. **Action:** preserve these caveats in all reports; prioritize consistent accounting and failure behavior before additional models.
+**Finding:** no statistically demonstrated winner in mean P&L. Soft Delta 5 exhibited lower descriptive downside and residual risk, at greater cost. No tail-difference confidence interval has been calculated, so do not claim statistically significant tail improvement. Synthetic client willingness can produce positive average P&L without representing market alpha.
 
-### P1 — Statistical reporting
+## Remaining research and engineering limitations
 
-The user-verified paired holdout found no statistically supported policy winner. Economic stress results are based on only 30 scenarios per case; a depth of 100 produced identical output to baseline, indicating that particular scenario was nonbinding. The zero-depth existing-position outage provides a more informative operational test. **Action:** report paired uncertainty and never infer real profitability from simulated customer reservation prices.
+1. **Market realism:** no real-time order book, queue, venue routing, empirically calibrated bid/ask or client demand.
+2. **Product lifecycle:** no full exercise/expiry/settlement, corporate actions or stochastic implied volatility in the main desk.
+3. **Risk recovery:** risk-off blocks client trading; no partial risk-reducing recovery when a complete within-limits hedge is infeasible.
+4. **Model validation:** simulated paths, fixed seeds and bounded optimizer cannot establish real-world profitability or a global optimum.
+5. **Statistical inference:** tail metrics are descriptive and based on only five observations in the 100-path worst-5% subset; no confidence intervals for downside differences or model uncertainty.
+6. **Independent review:** user-verified local tests do not replace CI, static analysis, code review, dependency security review or operational testing.
 
-### P2 — Documentation drift
+## Reproduce
 
-`README.md` still centers older 40-path findings and omits the independent holdout, economic sensitivity, zero-liquidity outage, and discrete-hedging modules. Its quick start checks out the feature branch only *after* suggesting a test run. **Action:** update the README once the P0 corrections are tested.
+```bash
+git checkout feature/brownian-bridge-barrier-risk
+uv sync
+uv run python -m pytest -q
+uv run python -m src.Desk.Demo
+uv run python -m src.Research.Delta_Rehedge_Comparison
+uv run python -m src.Research.Delta_Rehedge_Holdout
+```
 
-## Completion gates
+## Release recommendation
 
-1. **Risk gate:** no public hedge-approval method can silently book a limit-violating hedge; corrective hedging is specified and tested.
-2. **Outage behavior:** explicitly documented fail-closed or risk-reducing-only client policy, with regression tests.
-3. **Accounting:** invariant tests for cash, MTM, fills, fees, and P&L across fills, failed hedges, partial fills and time advances.
-4. **Reproducibility:** one terminal command for an end-to-end session, a stable seed, readable risk and P&L output.
-5. **Research:** uncertainty intervals for paired hedge frequencies, realistic limitations, and no parameter tuning on holdout.
-6. **Presentation:** README with architecture, verified commands, results, limitations, and a concise interview narrative.
-
-## Claims not yet justified
-
-- Production-grade market-making system.
-- Real-world alpha or positive expected profitability.
-- Empirically calibrated client demand or execution.
-- Complete Greek risk coverage across all market conditions.
-- A global optimum for the bounded hedge optimizer.
-
-## Next implementation order
-
-**First:** enforce the approval boundary and specify blocked-risk client behavior, with adversarial tests. **Second:** consolidate session reports and README. **Third:** improve statistical analysis and historical-input validation without changing the untouched holdout.
-
-## Implementation progress — 2026-12-08
-
-- Hedge approval now checks both desk limits and any stricter proposal limits. The delta-only research comparison uses explicit permissive desk limits rather than bypassing approval. **User-verified regression baseline: 531 tests passing** after this fix.
-- Unresolved post-mark Greek breaches enter a fail-closed `RISK_OFF` client execution state; an outage regression covers the zero-depth case.
-- Six additional accounting invariants have been added in `Tests/test_accounting_invariants.py`, covering client cash signs, execution drag, atomic liquidity rejection, atomic client rejection, funding attribution and expiry preflight. **These six tests are awaiting local execution**.
-- The end-to-end demo now includes final positions, cash, MTM, fees, fill count and Greeks in its console report.
-- Still open: independently verified full suite after the accounting additions, paired uncertainty for discrete hedging, risk-reducing-only recovery workflow, and actual market data integration. Do not merge until the new suite passes.
-
-## Statistical validation extension
-
-The discrete-hedging study now reports normal-approximation 95% confidence intervals for path-level mean P&L and **paired** mean P&L differences versus hedging every step. It uses identical simulated GBM paths across policies and reports pre-rebalance residual Delta explicitly. Five new regression tests were added. **Awaiting local execution: 542 tests expected** based on the last user-verified 537-test baseline. A confidence interval that includes zero does not establish a performance advantage; these intervals do not capture market-model uncertainty.
-
-## Why the example desk P&L is negative
-
-The user-verified 12-event synthetic session reconciles to **-32.46 USD**: spot repricing **-84.15**, time decay **+3.97**, cash funding **-0.54**, client execution edge **+50.00**, hedge execution drag **-1.74**. The first-order *final* Delta cannot reconstruct spot P&L across the whole path because holdings, option Greeks and underlying prices change between events. Cash **-1746.32** plus marked portfolio value **+1713.86** reconciles to the same **-32.46** (rounded). The loss is economically possible even when end-of-event Greeks remain within limits; risk limits cap exposures, not realized P&L. Avoid changing seeds, client demand or execution assumptions solely to obtain a positive demo P&L.
-
-## Soft-Delta hedge policy experiment (pending local validation)
-
-Run `uv run python -m src.Research.Delta_Rehedge_Comparison`. Three policies are evaluated with identical synthetic GBM/client requests: hard-limit-only corrective rehedging, soft Delta trigger 15, and soft Delta trigger 5. All retain hard Greek limits (25,2,40), same client inventory cap, quote policy and optimizer. A trigger requests an optimizer decision; no hedge execution is guaranteed if friction outweighs the normalized risk penalty. Each strategy has its own state-dependent client fills, so differences include endogenous acceptance/position effects, not only transaction costs. Paired path-level normal-approximation 95% CIs quantify Monte Carlo uncertainty only. Five new regression tests were added; user-verified baseline remains 545 tests, with 550 expected after local execution. No strategy has yet been shown to outperform.
+Treat the branch as **research-ready for code review**, not production-ready. Preserve fixed holdout seed and pre-specified thresholds; do not optimize on held-out observations. Before merging, rerun the test suite after documentation changes, review the PR diff, and confirm the README commands. No claims of real alpha, calibrated execution, or risk elimination are justified.
