@@ -37,6 +37,20 @@ def demo():
     print(f"Client quantity: {r['filled_quantity']}/{r['requested_quantity']}"
           f" | Accepted orders: {r['accepted']} | Partials: {r['partial_count']}"
           f" | Price declines: {r['price_declines']} | Risk declines: {r['risk_declines']}")
+    print("EVENT P&L AUDIT | pre-move Greeks; market repricing before client fills")
+    print(f"{'#':>3} {'dSpot':>9} {'Spot P&L':>11} {'Delta approx':>13}"
+          f" {'D+G approx':>12} {'Residual':>11} {'Theta':>9}"
+          f" {'Funding':>9} {'Edge':>9} {'Hedge cost':>11} {'Total dPnL':>12}")
+    for x in r["rows"]:
+        print(f"{x['event']:>3} {x['spot_change']:>+9.2f}"
+              f" {x['step_spot_pnl']:>+11.2f} {x['delta_spot_approx']:>+13.2f}"
+              f" {x['delta_gamma_spot_approx']:>+12.2f}"
+              f" {x['spot_approx_residual']:>+11.2f}"
+              f" {x['step_theta_pnl']:>+9.2f} {x['step_funding_pnl']:>+9.2f}"
+              f" {x['step_client_edge']:>+9.2f} {-x['step_hedge_drag']:>+11.2f}"
+              f" {x['step_total_pnl']:>+12.2f}")
+    print("Residual = exact Spot P&L minus pre-move Delta+Gamma approximation; not unexplained cash.")
+    print("Spot P&L is exact repricing of previous holdings; Greeks are local approximations.")
     print(f"Spot P&L      {r['spot_pnl']:+12.2f} USD")
     print(f"Theta P&L     {r['theta_pnl']:+12.2f} USD")
     print(f"Funding P&L   {r['funding_pnl']:+12.2f} USD")
