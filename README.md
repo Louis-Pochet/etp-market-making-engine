@@ -71,7 +71,8 @@ The holdout **did not establish a statistically significant improvement in mean 
 - `src/Risk/` — instrument definitions and aggregate Greeks.
 - `src/Research/` — Monte Carlo experiments, independent holdouts and barrier research.
 - `Tests/` — automated regression and integration tests.
-- `docs/INTEGRATION_AUDIT.md` — validation evidence, statistical interpretation and limitations.\n- `docs/FINAL_STATISTICAL_STUDY.md` — predeclared primary risk metric, paired confidence interval, complete final results and caveats.
+- `docs/INTEGRATION_AUDIT.md` — validation evidence, statistical interpretation and limitations.
+- `docs/FINAL_STATISTICAL_STUDY.md` — predeclared primary risk metric, paired confidence interval, complete final results and caveats.
 
 **Optional dashboard:** `dashboard/app.py` is a legacy historical-benchmark viewer requiring a local `data/reports/historical_benchmark_details.csv` file, which is not distributed with the repository. It is not part of the reproducible core demos.
 
