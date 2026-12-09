@@ -49,7 +49,7 @@ uv run python -m src.Research.Delta_Policy_Calibration
 uv run python -m src.Research.Discrete_Hedging_Study
 ```
 
-**Validation:** **582 automated tests passed** in GitHub Actions (2026-12-09), including CLI and stochastic audit regression tests. CI runs on pull requests and pushes to `main`. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
+**Validation:** **592 automated tests passed** in GitHub Actions (2026-12-09), including CLI and stochastic audit regression tests. CI runs on pull requests and pushes to `main`. The [CI workflow](.github/workflows/tests.yml) runs pytest and the frozen final paired-inference study on pull requests and pushes to `main`.
 
 ## Selected results
 
@@ -63,13 +63,15 @@ The holdout **did not establish a statistically significant improvement in mean 
 
 **Final research experiment:** `Delta_Policy_Calibration` selects **Delta 5** on 60 training paths using a fixed mean–risk score, then evaluates it on 100 disjoint holdout paths. Holdout mean P&L was **+$111.18** versus **+$104.01** for hard limits; the paired 95% CI for the difference **[−$18.78, +$33.10]** includes zero. This is synthetic policy selection, not market calibration or evidence of alpha.
 
+**Final preregistered paired inference:** 1,000 new paired synthetic scenarios (24 events each) compare frozen Delta-5 against hard-limits-only hedging. The predeclared primary difference in the mean of the worst 5% P&L outcomes is **+$84.41** (Delta-5 minus baseline; 95% paired-bootstrap CI **[+$50.55, +$117.51]**): less severe simulated tail losses for Delta-5. Crucially, Delta-5 also shows **−$13.63 lower mean P&L** (paired 95% CI **[−$22.76, −$4.50]**) and **+$4.68 higher mean hedge drag** (95% CI **[+$4.56, +$4.80]**). The defensible result is a **statistically supported synthetic downside-risk / mean-return / cost trade-off**, not overall superiority or real-market alpha. See [the complete frozen protocol, inference and limitations](docs/FINAL_STATISTICAL_STUDY.md). Reproduce with `uv run python -m src.Research.Final_Paired_Inference` (full run takes several minutes).
+
 ## Code map
 
 - `src/Desk/` — desk state, execution, hedging and runnable demonstrations.
 - `src/Risk/` — instrument definitions and aggregate Greeks.
 - `src/Research/` — Monte Carlo experiments, independent holdouts and barrier research.
 - `Tests/` — automated regression and integration tests.
-- `docs/INTEGRATION_AUDIT.md` — validation evidence, statistical interpretation and limitations.
+- `docs/INTEGRATION_AUDIT.md` — validation evidence, statistical interpretation and limitations.\n- `docs/FINAL_STATISTICAL_STUDY.md` — predeclared primary risk metric, paired confidence interval, complete final results and caveats.
 
 **Optional dashboard:** `dashboard/app.py` is a legacy historical-benchmark viewer requiring a local `data/reports/historical_benchmark_details.csv` file, which is not distributed with the repository. It is not part of the reproducible core demos.
 
