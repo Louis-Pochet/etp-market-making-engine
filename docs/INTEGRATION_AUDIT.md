@@ -1,6 +1,6 @@
 # Engineering and research validation
 
-**Status (2026-12-09):** call and put desk demos, independent hedging studies, and the final Delta-policy calibration are merged into `main` (PRs #2–#4). **563 tests** passed locally and in GitHub Actions before the final CLI/dashboard cleanup. This is a targeted integration review, not a complete security audit or production certification.
+**Status (2026-12-09):** call and put desk demos, independent hedging studies, and the final Delta-policy calibration are merged into `main` (PRs #2–#4). **566 tests** passed in GitHub Actions after the final CLI/dashboard cleanup (PR #5). This is a targeted integration review, not a complete security audit or production certification.
 
 ## Verified desk outcomes
 
