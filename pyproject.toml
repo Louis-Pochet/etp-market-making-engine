@@ -1,7 +1,7 @@
 [project]
 name = "etp-market-making-engine"
 version = "0.1.0"
-description = "Add your description here"
+description = "Synthetic equity-linked warrant market-making research engine for pricing, hedging and risk management"
 readme = "README.md"
 requires-python = ">=3.14.7"
 dependencies = [
