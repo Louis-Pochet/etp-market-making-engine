@@ -1,6 +1,6 @@
 # Engineering and research validation
 
-**Status (2026-12-09):** call- and put-warrant desk demonstrations are merged into `main` (PR #2, merge commit `54832f2`). The **559-test** suite passed locally on `main` and in GitHub Actions for PR #2. This is a targeted integration review, not a complete security audit or production certification.
+**Status (2026-12-09):** call and put desk demos, independent hedging studies, and the final Delta-policy calibration are merged into `main` (PRs #2–#4). **563 tests** passed locally and in GitHub Actions before the final CLI/dashboard cleanup. This is a targeted integration review, not a complete security audit or production certification.
 
 ## Verified desk outcomes
 
@@ -20,6 +20,18 @@
 
 Paired mean P&L difference versus hard limits: Delta 15 **−$4.58** (95% CI **[−$25.30, +$16.14]**); Delta 5 **−$4.48** (95% CI **[−$29.50, +$20.53]**). Both intervals include zero. Worst-5% means are descriptive (five observations), **not calibrated expected shortfall**; no statistical significance of tail improvement has been established.
 
+## Final Delta-policy calibration (distinct from the earlier holdout)
+
+The final experiment selects one policy using **60 training paths** (seed 52026), then evaluates the selected policy on **100 independent holdout paths** (seed 252026), each with 24 events. Selection maximizes the predeclared synthetic score **mean P&L − 0.5 × sample standard deviation of P&L**. The coefficient is an illustrative risk preference, **not** a market-calibrated risk aversion parameter. All policies share each simulated path's exogenous client flow.
+
+| Policy | Training score | Holdout mean P&L | Holdout P05 | Holdout worst 5% mean | Loss rate | Mean hedge drag |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hard limits only | $42.10 | $104.01 | −$162.12 | −$236.12 | 26% | $3.45 |
+| Soft Delta 15 | $44.34 | $107.02 | −$116.89 | −$168.50 | 24% | $5.02 |
+| **Soft Delta 5 (selected)** | **$60.69** | **$111.18** | **−$44.62** | **−$97.79** | **14%** | **$8.18** |
+
+Selected versus hard limits: paired mean P&L difference **+$7.16**; normal-approximation 95% confidence interval **[−$18.78, +$33.10]**. The interval includes zero: **no statistically established mean-P&L advantage**. Worst-5% means use only five holdout paths per policy and are descriptive, not calibrated expected shortfall. No significance claim for differences in downside metrics. This is **synthetic policy selection**, not calibration to observed order books or prices.
+
 ## Reproduce
 
 ```bash
@@ -27,7 +39,7 @@ uv sync --group dev
 uv run python -m pytest -q
 uv run python -m src.Desk.Demo
 uv run python -m src.Desk.Put_Warrant_Demo
-uv run python -m src.Research.Delta_Rehedge_Holdout
+uv run python -m src.Research.Delta_Policy_Calibration\nuv run python -m src.Research.Delta_Rehedge_Holdout
 ```
 
 ## Remaining limitations

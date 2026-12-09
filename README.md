@@ -36,14 +36,14 @@ uv run python -m src.Desk.Demo
 uv run python -m src.Desk.Put_Warrant_Demo
 ```
 
-Further reproducible research:
+Or use the installed CLI: `uv run etp-market-making-engine calibration` (also `call-desk`, `put-desk`, `discrete-hedging`).\n\nFurther reproducible research:
 
 ```bash
 uv run python -m src.Research.Delta_Policy_Calibration
 uv run python -m src.Research.Discrete_Hedging_Study
 ```
 
-**Validation:** 563 automated tests passed on GitHub Actions (2026-12-09), including the policy calibration regression tests. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
+**Validation:** 563 automated tests passed locally and on GitHub Actions (2026-12-09) before the final CLI/dashboard cleanup; CI runs the updated suite on pull requests and pushes to `main`. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
 
 ## Selected results
 
@@ -55,7 +55,7 @@ uv run python -m src.Research.Discrete_Hedging_Study
 
 The holdout **did not establish a statistically significant improvement in mean P&L** for tighter Delta targets. Results depend on synthetic order-flow and liquidity assumptions.
 
-**Final research experiment:** `Delta_Policy_Calibration` selects one of three Delta-hedging policies using a fixed mean–risk score on 60 training paths, then evaluates the selected policy once on 100 disjoint holdout paths. This is synthetic policy calibration, not fitting to real market data.
+**Final research experiment:** `Delta_Policy_Calibration` selects **Delta 5** on 60 training paths using a fixed mean–risk score, then evaluates it on 100 disjoint holdout paths. Holdout mean P&L was **+$111.18** versus **+$104.01** for hard limits; the paired 95% CI for the difference **[−$18.78, +$33.10]** includes zero. This is synthetic policy selection, not market calibration or evidence of alpha.
 
 ## Code map
 
@@ -65,6 +65,6 @@ The holdout **did not establish a statistically significant improvement in mean 
 - `Tests/` — automated regression and integration tests.
 - `docs/INTEGRATION_AUDIT.md` — validation evidence, statistical interpretation and limitations.
 
-## Limitations
+**Optional dashboard:** `dashboard/app.py` is a legacy historical-benchmark viewer requiring a local `data/reports/historical_benchmark_details.csv` file, which is not distributed with the repository. It is not part of the reproducible core demos.\n\n## Limitations
 
 Client demand, prices, market paths and hedge liquidity are simulated. The main desk does not model exchange order books, live routing, calibrated volatility surfaces or complete option exercise/settlement. Hard Greek limits cannot prevent losses or eliminate risk after market gaps. This is a **tested research prototype**, not a production market-making platform.

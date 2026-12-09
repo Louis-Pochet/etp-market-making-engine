@@ -23,7 +23,28 @@ st.caption(
 def load_data():
     return pd.read_csv(DATA)
 
-df = load_data()
+if not DATA.is_file():
+    st.error(
+        "Optional historical benchmark data are not included in this repository. "
+        "Generate or supply data/reports/historical_benchmark_details.csv "
+        "before using this legacy dashboard."
+    )
+    st.stop()
+
+try:
+    df = load_data()
+except (OSError, ValueError, pd.errors.ParserError) as exc:
+    st.error(f"Cannot read the optional benchmark dataset: {exc}")
+    st.stop()
+
+required_columns = {
+    "Instrument", "Product", "Hedging", "PnL_bps",
+    "Final_PnL", "Drawdown_bps", "Start_Date",
+}
+missing = required_columns.difference(df.columns)
+if missing:
+    st.error(f"Benchmark dataset is missing columns: {', '.join(sorted(missing))}")
+    st.stop()
 
 st.sidebar.header("Strategy Filters")
 
