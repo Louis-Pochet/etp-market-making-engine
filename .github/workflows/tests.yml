@@ -17,3 +17,16 @@ jobs:
         run: uv sync --python 3.14.7 --group dev
       - name: Run test suite
         run: uv run --python 3.14.7 python -m pytest -q
+
+  final-inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install required Python
+        run: uv python install 3.14.7
+      - name: Install dependencies
+        run: uv sync --python 3.14.7 --group dev
+      - name: Run frozen 1000-pair research experiment
+        run: uv run --python 3.14.7 python -m src.Research.Final_Paired_Inference
