@@ -4,7 +4,7 @@ Usage: uv run python -m src.Research.Stochastic_Audit
 The 1000 evaluation seeds are disjoint from original train/holdout ranges.
 No parameter is tuned using these results.
 """
-from math import ceil, sqrt
+from math import sqrt
 from statistics import mean, stdev
 
 from src.Research.Random_Session import run, EVENTS
