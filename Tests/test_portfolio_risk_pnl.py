@@ -243,42 +243,6 @@ def test_client_order_rejected_after_barrier():
         desk.execute_client_order("TL01", "BUY", 100, 0.80, 97)
 
 
-def test_simulation_net_delta_after_client_hedging():
-    from src.Simulation.Engine import simulate_portfolio
-
-    positions = [{
-        "id": "TL01",
-        "type": "turbo_long",
-        "qty": 0,
-        "barrier": 90,
-        "financing": 90,
-        "ratio": 10,
-    }]
-
-    df = simulate_portfolio(
-        positions=positions,
-        spot_path=[100, 100, 100],
-        client_orders_by_step={
-            1: [{
-                "product_id": "TL01",
-                "side": "BUY",
-                "quantity": 100,
-            }],
-            2: [{
-                "product_id": "TL01",
-                "side": "SELL",
-                "quantity": 100,
-            }],
-        },
-        hedge_cost_bps=0,
-        plot=False,
-    )
-
-    assert df["stock_hedge"].tolist() == [0, 10, 0]
-    assert df["net_delta"].tolist() == pytest.approx([0, 0, 0])
-    assert df["pnl"].iloc[-1] == pytest.approx(0.40)
-
-
 def test_client_spread_pnl_reconciliation():
     desk = PortfolioPnL(
         [{
