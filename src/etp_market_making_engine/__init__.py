@@ -1,7 +1,9 @@
 """Command-line entry point for the reproducible research demonstrations."""
 
 import argparse
-from importlib import import_module
+from pathlib import Path
+import subprocess
+import sys
 
 COMMANDS = {
     "call-desk": "src.Desk.Demo",
@@ -22,8 +24,17 @@ def main(argv=None) -> None:
         help="Choose a reproducible synthetic desk or research experiment.",
     )
     args = parser.parse_args(argv)
-    module = import_module(COMMANDS[args.experiment])
-    module.demo()
+    # Legacy research modules use absolute `src.*` imports. They are run
+    # from the repository root, even when the installed CLI is invoked elsewhere.
+    repo_root = Path(__file__).resolve().parents[2]
+    module_file = repo_root / (COMMANDS[args.experiment].replace(".", "/") + ".py")
+    if not module_file.is_file():
+        parser.error("Research source tree not found; run from a source checkout")
+    subprocess.run(
+        [sys.executable, "-m", COMMANDS[args.experiment]],
+        cwd=repo_root,
+        check=True,
+    )
 
 
 if __name__ == "__main__":
