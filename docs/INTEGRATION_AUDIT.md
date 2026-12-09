@@ -1,6 +1,6 @@
 # Engineering and research validation
 
-**Status (2026-12-09):** call and put desk demos, independent hedging studies, and the final Delta-policy calibration are merged into `main` (PRs #2–#4). **566 tests** passed in GitHub Actions after the final CLI/dashboard cleanup (PR #5). This is a targeted integration review, not a complete security audit or production certification.
+**Status (2026-12-09):** call and put desk demos, independent hedging studies, and the final Delta-policy calibration are merged into `main` (PRs #2–#8). **582 tests** passed in GitHub Actions after the stochastic audit (PR #8). This is a targeted integration review, not a complete security audit or production certification.
 
 ## Verified desk outcomes
 
@@ -39,8 +39,13 @@ uv sync --group dev
 uv run python -m pytest -q
 uv run python -m src.Desk.Demo
 uv run python -m src.Desk.Put_Warrant_Demo
-uv run python -m src.Research.Delta_Policy_Calibration\nuv run python -m src.Research.Delta_Rehedge_Holdout
+uv run python -m src.Research.Delta_Policy_Calibration
+uv run python -m src.Research.Delta_Rehedge_Holdout
 ```
+
+## Additional independent 1,000-path stochastic audit
+
+The frozen Delta-5 policy was evaluated on 1,000 new synthetic paths, seeds 1000000–1000999, with 24 events each and no parameter reselection. GitHub Actions executed the full experiment on 2026-12-09. Mean P&L **+$117.17** (normal-approximation 95% CI **[+$109.36, +$124.99]**), loss frequency **164/1000 = 16.4%** (Wilson 95% CI **[14.2%, 18.8%]**), P05 **−$89.48**, worst-5% mean **−$141.32**, mean hedge drag **$8.18**. The tail observations were less favorable than the earlier 100-path holdout. Regression tests confirm the random-session engine and calibration policy use identical simulation settings. This is Monte Carlo sampling uncertainty only, not validation of the model against real market data. Reproduce with `uv run python -m src.Research.Stochastic_Audit` (the full 1,000-path run is intentionally not part of routine CI).
 
 ## Remaining limitations
 
