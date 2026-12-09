@@ -36,14 +36,20 @@ uv run python -m src.Desk.Demo
 uv run python -m src.Desk.Put_Warrant_Demo
 ```
 
-Or use the installed CLI: `uv run etp-market-making-engine calibration` (also `call-desk`, `put-desk`, `discrete-hedging`).\n\n**Fresh stochastic session:** `uv run etp-market-making-engine random-session` generates a new pseudo-random GBM price path and synthetic client flow each time, using the previously selected **Delta 5** hedge policy. The terminal prints the random seed so any session can be replayed exactly with `uv run python -m src.Research.Random_Session --seed <seed>`. This separate exploratory mode does **not** change the fixed-seed training/holdout research or claim real-world predictability.\n\nFurther reproducible research:
+Or use the installed CLI: `uv run etp-market-making-engine calibration` (also `call-desk`, `put-desk`, `discrete-hedging`).
+
+**Fresh stochastic session:** `uv run etp-market-making-engine random-session` generates a new pseudo-random GBM price path and synthetic client flow each time, using the previously selected **Delta 5** hedge policy. The terminal prints the random seed so any session can be replayed exactly with `uv run python -m src.Research.Random_Session --seed <seed>`. This separate exploratory mode does **not** change the fixed-seed training/holdout research or claim real-world predictability.
+
+**Independent 1,000-path audit:** `uv run python -m src.Research.Stochastic_Audit` (fixed seeds 1000000–1000999, frozen Delta 5, no tuning). GitHub Actions executed this full audit on 2026-12-09: mean P&L **+$117.17** (normal-approximation 95% CI **[+$109.36, +$124.99]**), **164/1000** losses (**16.4%**, Wilson 95% CI **[14.2%, 18.8%]**), P05 **−$89.48**, worst-5% mean **−$141.32**, mean hedge drag **$8.18**. The tail estimates were worse than in the original 100-path holdout. Intervals capture sampling uncertainty, not model misspecification; these are synthetic outcomes, not market alpha.
+
+Further reproducible research:
 
 ```bash
 uv run python -m src.Research.Delta_Policy_Calibration
 uv run python -m src.Research.Discrete_Hedging_Study
 ```
 
-**Validation:** **566 automated tests passed** in GitHub Actions (2026-12-09), including CLI regression tests. CI runs on pull requests and pushes to `main`. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
+**Validation:** **582 automated tests passed** in GitHub Actions (2026-12-09), including CLI and stochastic audit regression tests. CI runs on pull requests and pushes to `main`. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
 
 ## Selected results
 
@@ -65,6 +71,8 @@ The holdout **did not establish a statistically significant improvement in mean 
 - `Tests/` — automated regression and integration tests.
 - `docs/INTEGRATION_AUDIT.md` — validation evidence, statistical interpretation and limitations.
 
-**Optional dashboard:** `dashboard/app.py` is a legacy historical-benchmark viewer requiring a local `data/reports/historical_benchmark_details.csv` file, which is not distributed with the repository. It is not part of the reproducible core demos.\n\n## Limitations
+**Optional dashboard:** `dashboard/app.py` is a legacy historical-benchmark viewer requiring a local `data/reports/historical_benchmark_details.csv` file, which is not distributed with the repository. It is not part of the reproducible core demos.
+
+## Limitations
 
 Client demand, prices, market paths and hedge liquidity are simulated. The main desk does not model exchange order books, live routing, calibrated volatility surfaces or complete option exercise/settlement. Hard Greek limits cannot prevent losses or eliminate risk after market gaps. This is a **tested research prototype**, not a production market-making platform.
