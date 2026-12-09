@@ -1,5 +1,5 @@
 # ETP Market Making Engine
-### Pricing, Hedging & Risk Management
+### Quantitative Market Making · Optimal Hedging · Risk-Constrained Optimization
 
 A Python research prototype of an **equity-linked warrant market-making desk**. It simulates client quotes and fills, inventory, option/stock hedges, Greek risk limits, execution costs and marked-to-market P&L.
 
@@ -39,11 +39,11 @@ uv run python -m src.Desk.Put_Warrant_Demo
 Further reproducible research:
 
 ```bash
-uv run python -m src.Research.Delta_Rehedge_Holdout
+uv run python -m src.Research.Delta_Policy_Calibration
 uv run python -m src.Research.Discrete_Hedging_Study
 ```
 
-**Validation:** 559 tests passed locally on `main` (2026-12-09); the same 559 tests passed in GitHub Actions on PR #2. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
+**Validation:** 563 automated tests passed on GitHub Actions (2026-12-09), including the policy calibration regression tests. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
 
 ## Selected results
 
@@ -54,6 +54,8 @@ uv run python -m src.Research.Discrete_Hedging_Study
 | **Delta rehedging holdout** | 100 paired synthetic paths × 24 events; tighter Delta targets reduced observed residual risk and downside severity, but raised hedge costs |
 
 The holdout **did not establish a statistically significant improvement in mean P&L** for tighter Delta targets. Results depend on synthetic order-flow and liquidity assumptions.
+
+**Final research experiment:** `Delta_Policy_Calibration` selects one of three Delta-hedging policies using a fixed mean–risk score on 60 training paths, then evaluates the selected policy once on 100 disjoint holdout paths. This is synthetic policy calibration, not fitting to real market data.
 
 ## Code map
 
