@@ -40,7 +40,7 @@ uv run python -m src.Research.Final_Paired_Inference
 uv run python -m pytest -q
 ```
 
-The random session shows a single simulated trading day with quotes, client fills, hedges and P&L. The statistical study reproduces the 1,000 paired simulations and confidence intervals; it takes several minutes. **592 automated tests** passed in GitHub Actions.
+The random session shows a single simulated trading day with quotes, client fills, hedges and P&L. The statistical study reproduces the 1,000 paired simulations and confidence intervals; it takes several minutes. Automated regression and integration tests run in GitHub Actions.
 
 ## Project structure
 
@@ -49,4 +49,4 @@ The random session shows a single simulated trading day with quotes, client fill
 - `src/Research/`: simulation, policy comparison and statistical inference.
 - `Tests/`: unit and integration tests.
 
-Other pricing, barrier and hedging experiments remain available in the repository; the main research result above is the project's focus. For implementation checks and model limitations, see [the technical audit](docs/INTEGRATION_AUDIT.md).
+The repository focuses on Delta hedging and statistical inference. Older unrelated turbo, discount-certificate and barrier demonstrations were removed from the current tree; they remain recoverable in Git history. For implementation checks and model limitations, see [the technical audit](docs/INTEGRATION_AUDIT.md).
