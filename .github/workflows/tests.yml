@@ -17,3 +17,5 @@ jobs:
         run: uv sync --python 3.14.7 --group dev
       - name: Run test suite
         run: uv run --python 3.14.7 python -m pytest -q
+      - name: One-time independent 1000-path stochastic audit
+        run: uv run --python 3.14.7 python -m src.Research.Stochastic_Audit
