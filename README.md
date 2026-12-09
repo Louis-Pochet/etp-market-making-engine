@@ -36,7 +36,7 @@ uv run python -m src.Desk.Demo
 uv run python -m src.Desk.Put_Warrant_Demo
 ```
 
-Or use the installed CLI: `uv run etp-market-making-engine calibration` (also `call-desk`, `put-desk`, `discrete-hedging`).
+Or use the CLI **from a source checkout**: `uv run etp-market-making-engine calibration` (also `call-desk`, `put-desk`, `discrete-hedging`, `random-session`).
 
 **Fresh stochastic session:** `uv run etp-market-making-engine random-session` generates a new pseudo-random GBM price path and synthetic client flow each time, using the previously selected **Delta 5** hedge policy. The terminal prints the random seed so any session can be replayed exactly with `uv run python -m src.Research.Random_Session --seed <seed>`. This separate exploratory mode does **not** change the fixed-seed training/holdout research or claim real-world predictability.
 
