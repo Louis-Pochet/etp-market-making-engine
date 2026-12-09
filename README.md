@@ -43,7 +43,7 @@ uv run python -m src.Research.Delta_Policy_Calibration
 uv run python -m src.Research.Discrete_Hedging_Study
 ```
 
-**Validation:** 563 automated tests passed locally and on GitHub Actions (2026-12-09) before the final CLI/dashboard cleanup; CI runs the updated suite on pull requests and pushes to `main`. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
+**Validation:** **566 automated tests passed** in GitHub Actions (2026-12-09), including CLI regression tests. CI runs on pull requests and pushes to `main`. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
 
 ## Selected results
 
