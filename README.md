@@ -1,5 +1,5 @@
 # ETP Market Making Engine
-### Pricing, Hedging & Risk Management
+### Quantitative Market Making · Optimal Hedging · Risk-Constrained Optimization
 
 A Python research prototype of an **equity-linked warrant market-making desk**. It simulates client quotes and fills, inventory, option/stock hedges, Greek risk limits, execution costs and marked-to-market P&L.
 
@@ -43,7 +43,7 @@ uv run python -m src.Research.Delta_Policy_Calibration
 uv run python -m src.Research.Discrete_Hedging_Study
 ```
 
-**Validation:** 559 tests passed locally on `main` (2026-12-09) and in GitHub Actions on PR #2; the calibration extension adds separate regression tests. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
+**Validation:** 563 automated tests passed on GitHub Actions (2026-12-09), including the policy calibration regression tests. The [CI workflow](.github/workflows/tests.yml) runs pytest on pull requests and pushes to `main`.
 
 ## Selected results
 
