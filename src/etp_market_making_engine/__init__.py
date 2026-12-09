@@ -9,6 +9,7 @@ COMMANDS = {
     "call-desk": "src.Desk.Demo",
     "put-desk": "src.Desk.Put_Warrant_Demo",
     "calibration": "src.Research.Delta_Policy_Calibration",
+    "random-session": "src.Research.Random_Session",
     "discrete-hedging": "src.Research.Discrete_Hedging_Study",
 }
 
