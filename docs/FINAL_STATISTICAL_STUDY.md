@@ -22,4 +22,19 @@ This full experiment is also executed as a separate GitHub Actions job; it is de
 
 ## Final results
 
-Pending execution of the frozen experiment. The code and inference protocol above were committed before observing the full-sample result.
+Executed in GitHub Actions on 2026-12-09, [run 48337958695](https://github.com/Louis-Pochet/etp-market-making-engine/actions/runs/48337958695), job `final-inference` **success**. Unit-test job also **success** (592 passed).
+
+| Predeclared outcome | Result |
+| --- | ---: |
+| Baseline lower 5% mean P&L | **−$235.89** |
+| Delta-5 lower 5% mean P&L | **−$151.48** |
+| **PRIMARY paired lower-tail difference (Delta-5 − baseline)** | **+$84.41** |
+| **PRIMARY 95% paired percentile bootstrap CI** | **[+$50.55, +$117.51]** |
+| **Primary decision** | **Improvement supported in synthetic model** |
+| Secondary paired mean P&L difference | **−$13.63**, 95% normal CI **[−$22.76, −$4.50]** |
+| Secondary paired mean hedge drag difference | **+$4.68**, 95% normal CI **[+$4.56, +$4.80]** |
+| Loss frequency, hard-only / Delta-5 | **23.5% / 19.7%** |
+
+**Final research finding:** On a new 1,000-path paired synthetic sample, the preselected Delta-5 policy improves the worst-5%-mean P&L metric, with a paired-bootstrap 95% CI strictly above zero. The same policy has **lower mean P&L** and **higher hedge execution costs** than hard-limits-only hedging. Thus the defensible conclusion is a **tail-risk-versus-mean-return-and-cost trade-off**, not overall dominance or profitable real-world alpha.
+
+The previous 100-path holdout mean P&L difference (+$7.16, CI crossing zero) and this independent 1,000-path paired mean difference (−$13.63, CI below zero) are not contradictory: they are different finite synthetic samples. Neither justifies cherry-picking. The original Delta-5 policy was selected on a separate training objective (mean − 0.5×standard deviation); the final experiment tests a separately declared downside-risk question, not the original training objective. Bootstrap intervals measure finite-sample uncertainty conditional on this simulation, not model uncertainty or real-world performance.
