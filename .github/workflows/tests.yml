@@ -30,3 +30,21 @@ jobs:
         run: uv sync --python 3.14.7 --group dev
       - name: Run frozen 1000-pair research experiment
         run: uv run --python 3.14.7 python -m src.Research.Final_Paired_Inference
+
+  inventory-skew-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install required Python
+        run: uv python install 3.14.7
+      - name: Install dependencies
+        run: uv sync --python 3.14.7 --group dev
+      - name: Run out-of-sample quote skew experiment
+        run: uv run --python 3.14.7 python -m src.Research.Inventory_Skew_Study | tee inventory_skew_results.txt
+      - name: Save reproducible research results
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventory-skew-results
+          path: inventory_skew_results.txt
