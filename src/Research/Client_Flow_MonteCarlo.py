@@ -21,6 +21,7 @@ class Request:
     side: str
     quantity: int
     willingness: float  # client's reservation price relative to BS fair
+    execution_uniform: float | None = None  # independent common random number
 
 
 def requests(seed=2026,n=60,spot=100.,annual_vol=.32,dt=1/252):
@@ -30,13 +31,14 @@ def requests(seed=2026,n=60,spot=100.,annual_vol=.32,dt=1/252):
     if any(not isfinite(x) or x<=0 for x in (spot,annual_vol,dt)):
         raise ValueError("Invalid GBM parameters")
     rng=Random(seed)
+    acceptance_rng=Random(seed+10_000_000)  # preserves historical GBM/order streams
     result=[]
     for _ in range(n):
         spot*=exp(-.5*annual_vol**2*dt+annual_vol*sqrt(dt)*rng.gauss(0,1))
         side="BUY" if rng.random()<.5 else "SELL"
         quantity=rng.choice((250,500,750,1000,1500))
         willingness=rng.uniform(-.015,.055)
-        result.append(Request(spot,side,quantity,willingness))
+        result.append(Request(spot,side,quantity,willingness,acceptance_rng.random()))
     return tuple(result)
 
 
@@ -62,7 +64,8 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
              elapsed_years=0.0,borrow_rate=.06,lend_rate=.02,
              partial_fills=False,client_lot_size=250,
              max_client_inventory=None,auto_rehedge=False,
-             rehedge_delta_trigger=None,rehedge_risk_weight=0.05):
+             rehedge_delta_trigger=None,rehedge_risk_weight=0.05,
+             price_sensitivity=None):
     """Reservation-price acceptance; no forced fills or risk-limit breaches.
 
     A BUY executes when ask <= fair+willingness; SELL when bid >=
@@ -71,6 +74,8 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
     """
     if not flow:
         raise ValueError("Empty flow")
+    if price_sensitivity is not None and (not isfinite(price_sensitivity) or price_sensitivity<0):
+        raise ValueError("Invalid price sensitivity")
     if (not isfinite(elapsed_years) or elapsed_years<0 or
         not isfinite(borrow_rate) or not isfinite(lend_rate) or
         lend_rate<0 or borrow_rate<lend_rate):
@@ -176,9 +181,20 @@ def simulate(flow,policy="fixed",limits=(25.,2.,40.),
                     rehedge_status="NO_TRADES"
         quote=quote_for(desk,policy,half_spread,inventory_skew,delta_skew)
         price=quote["ask"] if req.side=="BUY" else quote["bid"]
-        acceptable=(price<=quote["fair"]+req.willingness
-                    if req.side=="BUY"
-                    else price>=quote["fair"]-req.willingness)
+        if price_sensitivity is None:
+            acceptable=(price<=quote["fair"]+req.willingness
+                        if req.side=="BUY"
+                        else price>=quote["fair"]-req.willingness)
+        else:
+            # Poisson-style price response conditional on a latent client opportunity.
+            # The same uniform is reused across competing quote policies.
+            u=req.execution_uniform
+            if u is None or not isfinite(u) or not 0<=u<1:
+                raise ValueError("Intensity model requires a common uniform in [0,1)")
+            distance=(price-quote["fair"] if req.side=="BUY"
+                      else quote["fair"]-price)
+            probability=exp(-price_sensitivity*max(0.,distance))
+            acceptable=u<probability
         status="PRICE"
         event_filled=0
         risk_off=(auto_rehedge and any(abs(x)>lim+1e-8
