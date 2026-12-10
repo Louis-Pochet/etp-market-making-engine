@@ -12,7 +12,10 @@ def test_paired_bootstrap_detects_constant_improvement():
 
 def test_small_end_to_end_study():
     result = study(train_n=2, test_n=2, events=2, bootstrap=100)
-    assert result["selected"] in (0., .0000005, .000001, .000002, .000004)
+    assert all(v["selected"] in (0., .0000005, .000001, .000002, .000004)
+               for v in result["scenarios"].values())
     assert result["test_n"] == 2
-    assert result["baseline"]["fill_rate"] >= 0
-    assert "ci95" in result["paired"]["pnl"]
+    assert all(v["baseline"]["fill_rate"] >= 0
+               for v in result["scenarios"].values())
+    assert all("ci95" in v["paired"]["pnl"]
+               for v in result["scenarios"].values())
