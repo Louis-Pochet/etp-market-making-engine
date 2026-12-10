@@ -48,3 +48,21 @@ jobs:
         with:
           name: inventory-skew-results
           path: inventory_skew_results.txt
+
+  optimal-quoting-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install required Python
+        run: uv python install 3.14.7
+      - name: Install dependencies
+        run: uv sync --python 3.14.7 --group dev
+      - name: Run final optimized quoting research
+        run: uv run --python 3.14.7 python -m src.Research.Optimal_Quoting_Study | tee optimal_quoting_results.txt
+      - name: Archive results
+        uses: actions/upload-artifact@v4
+        with:
+          name: optimal-quoting-results
+          path: optimal_quoting_results.txt

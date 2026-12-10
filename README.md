@@ -1,33 +1,44 @@
 # ETP Market Making Engine
 
-**How much should a market maker hedge its Delta?**
+**Optimal warrant quoting under inventory risk — a synthetic, out-of-sample study.**
 
-This Python project simulates a warrant market maker and compares two hedging rules: hedge only when risk limits are reached, or rebalance more frequently to keep Delta close to zero.
+This Python project implements a simulated warrant market-making desk and asks a focused question: **can a quote policy chosen to balance expected P&L and P&L variance outperform a fixed bid/ask spread?**
 
-The question is simple: **does tighter hedging reduce large losses enough to justify its costs?**
+## Trading engine
 
-## The model
+The simulator uses Black–Scholes pricing and Greeks, two-sided warrant quotes, synthetic price-sensitive client opportunities, inventory and risk limits, partial executions, Delta hedging with synthetic transaction costs, funding and cash/mark-to-market P&L. Market prices follow a geometric Brownian motion. It is an educational research environment, **not** a calibrated live trading system.
 
-A simulated market maker quotes European warrants using Black–Scholes, executes synthetic client orders, and manages its stock hedge. Prices follow a geometric Brownian motion. Each trade updates inventory, Greeks, cash and mark-to-market P&L. Hedging uses synthetic bid/ask prices and incurs execution costs.
+## Optimization protocol
 
-The main experiment compares the same 1,000 market and client-flow scenarios under both policies (24 events per scenario). The Delta-5 threshold was chosen on separate training simulations, **before** this final comparison.
+The candidate policy jointly selects a half-spread from {0.01, 0.02, 0.03} and inventory-skew coefficient from {0, 0.000002, 0.000004}. It maximizes the training objective
 
-## What I found
+`J = mean(P&L) − 0.002 × sample variance(P&L)`.
 
-| Measure, 1,000 paired simulations | Hedge at hard limits | Rehedge toward Delta 5 |
+A grid search evaluates nine policies on **40 training sessions**. The selected policy is frozen and compared with a fixed half-spread of 0.02 and zero skew on **120 independent holdout sessions** of 24 client opportunities each. Both policies see identical underlying shocks and common client acceptance draws. A paired bootstrap with 2,000 resamples estimates uncertainty in the **mean P&L difference**.
+
+The client acceptance probability is `exp(−k × max(0, quote distance to theoretical fair))`, with hypothetical sensitivity `k = 20`. This model deliberately abstracts from order queues, adverse selection and empirical order-flow calibration.
+
+## Out-of-sample findings
+
+| Metric (120 paired synthetic sessions) | Fixed quoting | Optimized quoting |
 | --- | ---: | ---: |
-| Average P&L of the worst 5% of sessions | −$235.89 | **−$151.48** |
-| Sessions with a loss | 23.5% | 19.7% |
+| Half-spread | 0.020 | **0.030** |
+| Inventory skew | 0 | **0** |
+| Mean P&L per session | $158.51 | **$203.48** |
+| Standard deviation of P&L | $134.51 | $130.69 |
+| Risk-adjusted objective | 122.33 | **169.33** |
+| 5th percentile of P&L | −$74.36 | +$6.52 |
+| Filled volume / requested volume | 45.0% | 36.7% |
+| Mean hedging drag | $10.40 | $8.74 |
+| Mean client edge | $173.50 | $213.06 |
 
-The difference in the worst-5% average is **+$84.41** in favor of Delta 5. A paired bootstrap gives a **95% confidence interval of [+$50.55, +$117.51]**.
+**Mean paired P&L difference: +$44.97 per synthetic session; paired bootstrap 95% CI [$29.67, $61.53].**
 
-There is a trade-off: Delta 5 produces **$13.63 less average P&L** per simulated session (paired 95% CI [−$22.76, −$4.50]) and **$4.68 more hedging costs**.
+The optimized strategy trades less often but earns more per filled transaction under the assumed demand model. Importantly, the optimizer selects **zero inventory skew**: the evidence supports widening the quoted spread in this particular synthetic setting, **not** a claim that inventory skew improves profitability. The holdout objective also increases by approximately 47.00, but the bootstrap interval above applies only to the *mean P&L difference*, not to the risk-adjusted objective or the 5th percentile.
 
-**Conclusion:** In this synthetic model, tighter Delta hedging significantly improves the lower tail of the P&L distribution, but reduces average P&L. It is a risk-management choice, not a free improvement.
+**Interpretation and limitations.** The improvement is conditional on the specified simulated order flow, market model, fixed baseline, parameter grid and risk penalty. Price sensitivity and risk aversion are hypothetical, the grid is coarse, and there is no real-market calibration or independent replication across model specifications. Statistical significance conditional on the simulator is not evidence of live trading profitability or a generally optimal market-making policy.
 
-The full experimental protocol, calculations and statistical limitations are in [the research note](docs/FINAL_STATISTICAL_STUDY.md). These results do **not** establish profitability or performance in live markets.
-
-## Run it
+## Reproduce
 
 Requires Python 3.14.7+ and [uv](https://docs.astral.sh/uv/).
 
@@ -36,17 +47,18 @@ git clone https://github.com/Louis-Pochet/etp-market-making-engine.git
 cd etp-market-making-engine
 uv sync --group dev
 uv run etp-market-making-engine random-session
-uv run python -m src.Research.Final_Paired_Inference
+uv run python -m src.Research.Optimal_Quoting_Study
 uv run python -m pytest -q
 ```
 
-The random session shows a single simulated trading day with quotes, client fills, hedges and P&L. The statistical study reproduces the 1,000 paired simulations and confidence intervals; it takes several minutes. Automated regression and integration tests run in GitHub Actions.
+The random session demonstrates quoting, execution, hedging and P&L. The optimization study reports the complete training grid, selected parameters, holdout risk-return metrics and paired confidence interval. GitHub Actions runs tests and archives the study output.
 
-## Project structure
+## Structure
 
-- `src/Desk/`: quoting, positions, execution, hedging and P&L.
+- `src/Desk/`: warrant quoting, positions, execution, hedging and P&L.
 - `src/Risk/`: Greeks and risk limits.
-- `src/Research/`: simulation, policy comparison and statistical inference.
-- `Tests/`: unit and integration tests.
+- `src/Research/Optimal_Quoting_Study.py`: final quoting optimization and out-of-sample inference.
+- `src/Research/Client_Flow_MonteCarlo.py`: common-shock simulated demand and desk engine integration.
+- `Tests/`: unit, regression and integration tests.
 
-The repository focuses on Delta hedging and statistical inference. Older unrelated turbo, discount-certificate and barrier demonstrations were removed from the current tree; they remain recoverable in Git history. For implementation checks and model limitations, see [the technical audit](docs/INTEGRATION_AUDIT.md).
+A separate [Delta hedging study](docs/FINAL_STATISTICAL_STUDY.md) and [technical audit](docs/INTEGRATION_AUDIT.md) document earlier validation work.
